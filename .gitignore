@@ -1,0 +1,18 @@
+# 虚拟环境与运行产物
+.venv/
+venv/
+var/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# 评测产物（本地留存作为证据，不入库）
+/report.json
+/report.md
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
