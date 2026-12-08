@@ -1,0 +1,18 @@
+F....                                                                    [100%]
+================================== FAILURES ===================================
+_____________ test_middling_vocab_with_weak_retrieval_is_refused ______________
+
+    def test_middling_vocab_with_weak_retrieval_is_refused():
+        """覆盖率刚过半、检索分又不够高 —— 这正是「公司年会什么时候办」的样子。"""
+>       assert refuse(0.50, RETRIEVAL_SOFT_GATE * 0.99) is not None, (
+            "覆盖率 0.50、检索分不到 %.1f 还被放行，说明闸门把通用词当成了“库里讲过”"
+            % RETRIEVAL_SOFT_GATE
+        )
+E       AssertionError: 覆盖率 0.50、检索分不到 12.0 还被放行，说明闸门把通用词当成了“库里讲过”
+E       assert None is not None
+E        +  where None = refuse(0.5, (12.0 * 0.99))
+
+tests\test_refusal_gate.py:46: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_refusal_gate.py::test_middling_vocab_with_weak_retrieval_is_refused
+1 failed, 4 passed in 0.10s

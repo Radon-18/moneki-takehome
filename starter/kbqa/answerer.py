@@ -20,7 +20,11 @@ from .tokenizer import content_tokens, tokenize
 #: `top_score` —— 检索最高分，衡量“有没有哪篇文档确实在谈这件事”。
 #: 阈值是拿几十句话试出来的，偏保守，宁可少答也不要硬答。
 VOCAB_HARD_GATE = 0.25
-VOCAB_SOFT_GATE = 0.45
+#: 软门限：覆盖率不到这个数、检索分也没到 RETRIEVAL_SOFT_GATE，就认定
+#: 「知识库里没讲这件事」。0.55 是按真实语料标定的——纯中文二元组切词下，
+#: 通用词（公司、时候、怎么）会把空问题的覆盖率顶到 0.5 左右，
+#: 「公司年会什么时候办」实测 0.50，而 15 道确有答案的题最低 0.50 且检索分 ≥ 20。
+VOCAB_SOFT_GATE = 0.55
 RETRIEVAL_SOFT_GATE = 12.0
 #: 问得太泛时的反问阈值：检索连一个像样的命中都没有。
 CLARIFY_SCORE = 8.0
