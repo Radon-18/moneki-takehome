@@ -1,0 +1,57 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+_________________ test_zero_amount_order_not_counted_per_day __________________
+
+make_tools = <function make_tools.<locals>.factory at 0x0000026039DA8360>
+
+    def test_zero_amount_order_not_counted_per_day(make_tools):
+        """同一天里有一个金额为 0 的订单，它不该被算进当天订单数。"""
+        t = make_tools([
+            ("ORD-Z", "2026-06-10", "S01", "P01", 5, 0, "微信", 0),
+            ("ORD-Y", "2026-06-10", "S01", "P02", 3, 1000, "微信", 0),
+        ])
+        day = t.daily_metrics("2026-06-10", "2026-06-10")["days"][0]
+        assert day["net_revenue"] == 10.0
+>       assert day["orders"] == 1, "只有 ORD-Y 是销售行；ORD-Z 金额为 0，不是销售行"
+E       AssertionError: 只有 ORD-Y 是销售行；ORD-Z 金额为 0，不是销售行
+E       assert 2 == 1
+
+tests\test_daily_zero_amount.py:59: AssertionError
+_____________________ test_day_with_only_zero_amount_rows _____________________
+
+make_tools = <function make_tools.<locals>.factory at 0x0000026039DA8540>
+
+    def test_day_with_only_zero_amount_rows(make_tools):
+        """整天只有零金额行：净额 0、订单 0、客单价 null。"""
+        t = make_tools([("ORD-Z", "2026-06-11", "S01", "P01", 2, 0, "微信", 0)])
+        day = t.daily_metrics("2026-06-11", "2026-06-11")["days"][0]
+        assert day["net_revenue"] == 0.0
+>       assert day["orders"] == 0
+E       assert 1 == 0
+
+tests\test_daily_zero_amount.py:68: AssertionError
+_____________ test_daily_and_summary_agree_with_zero_amount_rows ______________
+
+make_tools = <function make_tools.<locals>.factory at 0x0000026039DA9F80>
+
+    def test_daily_and_summary_agree_with_zero_amount_rows(make_tools):
+        """同一区间里 daily 加总必须等于 summary，零金额行不能把两边拆开。"""
+        t = make_tools([
+            ("ORD-Z", "2026-06-10", "S01", "P01", 5, 0, "微信", 0),
+            ("ORD-Y", "2026-06-10", "S01", "P02", 3, 1000, "微信", 0),
+            ("ORD-X", "2026-06-11", "S01", "P01", 1, 1500, "微信", 0),
+            ("ORD-X", "2026-06-11", "S01", "P01", 1, -500, "微信", 1),
+        ])
+        days = t.daily_metrics("2026-06-01", "2026-06-30")["days"]
+        summary = t.query_metrics("2026-06-01", "2026-06-30")
+        assert sum(d["net_revenue"] for d in days) == summary["net_revenue"] == 20.0
+>       assert sum(d["orders"] for d in days) == summary["orders"] == 2
+E       assert 3 == 2
+E        +  where 3 = sum(<generator object test_daily_and_summary_agree_with_zero_amount_rows.<locals>.<genexpr> at 0x0000026039C8F780>)
+
+tests\test_daily_zero_amount.py:83: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_daily_zero_amount.py::test_zero_amount_order_not_counted_per_day
+FAILED tests/test_daily_zero_amount.py::test_day_with_only_zero_amount_rows
+FAILED tests/test_daily_zero_amount.py::test_daily_and_summary_agree_with_zero_amount_rows
+3 failed in 0.36s

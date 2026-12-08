@@ -126,13 +126,17 @@ class DataTools:
         }
 
     def daily_metrics(self, start: str, end: str, store_id=None, product_id=None) -> dict:
-        """区间内每一天都要有一条记录，没有营业额的日期也要出现。"""
+        """区间内每一天都要有一条记录，没有营业额的日期也要出现。
+
+        订单数按 `amount_cents > 0` 判销售行，与 query_metrics 同一口径：
+        金额为 0 的行既不是销售也不是退款，不能计成订单。
+        """
         where, params = self._where(start, end, store_id, product_id)
         rows = self.conn.execute(
             """
             SELECT date,
                    COALESCE(SUM(amount_cents), 0),
-                   COUNT(DISTINCT CASE WHEN is_refund=0 THEN order_id END)
+                   COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END)
             FROM sales_clean WHERE %s GROUP BY date
             """
             % where,
