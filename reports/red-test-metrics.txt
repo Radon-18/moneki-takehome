@@ -1,0 +1,163 @@
+FFFFF.FF..FF                                                             [100%]
+================================== FAILURES ===================================
+______________________ test_multi_line_order_counts_once ______________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B05E0>
+
+    def test_multi_line_order_counts_once(tools):
+        t = tools([
+            sale("ORD-1", "2026-06-01", "P01", qty=2, cents=2000),
+            sale("ORD-1", "2026-06-01", "P02", qty=3, cents=3000),
+        ])
+        m = t.query_metrics("2026-06-01", "2026-06-30")
+        assert m["net_revenue"] == 50.0
+        assert m["refund_amount"] == 0.0
+>       assert m["orders"] == 1, "一张订单点两个菜只算 1 单"
+E       AssertionError: 一张订单点两个菜只算 1 单
+E       assert 2 == 1
+
+tests\test_metrics_v3.py:71: AssertionError
+_____________________ test_sale_and_refund_in_same_order ______________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B0D60>
+
+    def test_sale_and_refund_in_same_order(tools):
+        t = tools([
+            sale("ORD-2", "2026-06-01", qty=2, cents=3000),
+            refund("ORD-2", "2026-06-03", qty=1, cents=-1500),
+        ])
+        m = t.query_metrics("2026-06-01", "2026-06-30")
+>       assert m["net_revenue"] == 15.0, "退款计数入净营业额（30.00 - 15.00）"
+E       AssertionError: 退款计数入净营业额（30.00 - 15.00）
+E       assert 30.0 == 15.0
+
+tests\test_metrics_v3.py:83: AssertionError
+___________________________ test_refund_only_range ____________________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B0A40>
+
+    def test_refund_only_range(tools):
+        t = tools([refund("ORD-3", "2026-06-05", qty=2, cents=-2200)])
+        m = t.query_metrics("2026-06-01", "2026-06-30")
+>       assert m["net_revenue"] == -22.0
+E       assert 0.0 == -22.0
+
+tests\test_metrics_v3.py:94: AssertionError
+___________________ test_refund_attributed_to_its_own_date ____________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B0C20>
+
+    def test_refund_attributed_to_its_own_date(tools):
+        t = tools([
+            sale("ORD-4", "2026-06-01", qty=1, cents=2200),
+            refund("ORD-4", "2026-06-05", qty=1, cents=-2200),
+        ])
+        first = t.query_metrics("2026-06-01", "2026-06-01")
+        assert (first["net_revenue"], first["refund_amount"], first["orders"], first["qty"]) == (22.0, 0.0, 1, 1)
+    
+        later = t.query_metrics("2026-06-05", "2026-06-05")
+>       assert (later["net_revenue"], later["refund_amount"], later["orders"], later["qty"]) == (-22.0, 22.0, 0, -1)
+E       assert (0.0, 0.0, 0, 0) == (-22.0, 22.0, 0, -1)
+E         
+E         At index 0 diff: 0.0 != -22.0
+E         Use -v to get more diff
+
+tests\test_metrics_v3.py:111: AssertionError
+___________________ test_refund_qty_is_subtracted_not_added ___________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B3740>
+
+    def test_refund_qty_is_subtracted_not_added(tools):
+        t = tools([
+            sale("ORD-5", "2026-06-01", qty=3, cents=3000),
+            refund("ORD-5", "2026-06-02", qty=2, cents=-1000),
+        ])
+        m = t.query_metrics("2026-06-01", "2026-06-30")
+>       assert m["qty"] == 1, "3 - 2 = 1；若直接 SUM(qty) 会得到 5"
+E       AssertionError: 3 - 2 = 1；若直接 SUM(qty) 会得到 5
+E       assert 3 == 1
+
+tests\test_metrics_v3.py:126: AssertionError
+_______________ test_zero_amount_row_is_neither_sale_nor_refund _______________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B3E20>
+
+    def test_zero_amount_row_is_neither_sale_nor_refund(tools):
+        t = tools([
+            ("ORD-Z", "2026-06-10", "S01", "P01", 5, 0, "微信", 0),   # 金额为 0，qty 5
+            sale("ORD-Y", "2026-06-10", "P02", qty=3, cents=1000),
+        ])
+        m = t.query_metrics("2026-06-10", "2026-06-10")
+        assert m["net_revenue"] == 10.0, "零金额对净额没有影响，但行本身要保留"
+        assert m["refund_amount"] == 0.0
+>       assert m["orders"] == 1, "ORD-Z 不是销售行，不能计为订单"
+E       AssertionError: ORD-Z 不是销售行，不能计为订单
+E       assert 2 == 1
+
+tests\test_metrics_v3.py:149: AssertionError
+________________________ test_store_and_product_filter ________________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B0400>
+
+    def test_store_and_product_filter(tools):
+        t = tools([
+            sale("ORD-6", "2026-06-02", "P01", qty=1, cents=1000, store="S01"),
+            sale("ORD-7", "2026-06-02", "P02", qty=2, cents=2000, store="S01"),
+            sale("ORD-8", "2026-06-02", "P01", qty=3, cents=3000, store="S02"),
+            sale("ORD-9", "2026-06-02", "P01", qty=1, cents=1500, store="S01"),
+            refund("ORD-9", "2026-06-02", "P01", qty=1, cents=-500, store="S01"),
+        ])
+        m = t.query_metrics("2026-06-01", "2026-06-30", store_id=" s01 ", product_id="p01")
+>       assert m["net_revenue"] == 20.0, "S01+P01：10.00 + 15.00 - 5.00"
+E       AssertionError: S01+P01：10.00 + 15.00 - 5.00
+E       assert 25.0 == 20.0
+
+tests\test_metrics_v3.py:164: AssertionError
+______________ test_summary_and_daily_agree_on_same_granularity _______________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B2E80>
+
+    def test_summary_and_daily_agree_on_same_granularity(tools):
+        t = tools([
+            sale("ORD-H", "2026-06-01", "P01", qty=2, cents=2000),
+            sale("ORD-H", "2026-06-01", "P02", qty=3, cents=3000),
+            refund("ORD-H", "2026-06-03", qty=1, cents=-1000),
+        ])
+        summary = t.query_metrics("2026-06-01", "2026-06-01")
+        day = t.daily_metrics("2026-06-01", "2026-06-01")["days"][0]
+        assert day["date"] == "2026-06-01"
+        assert day["net_revenue"] == summary["net_revenue"] == 50.0
+>       assert day["orders"] == summary["orders"] == 1
+E       assert 1 == 2
+
+tests\test_metrics_v3.py:209: AssertionError
+________________________ test_callers_stay_consistent _________________________
+
+tools = <function tools.<locals>.factory at 0x00000218FD2B3100>
+
+    def test_callers_stay_consistent(tools):
+        t = tools([
+            sale("ORD-I", "2026-06-01", "P01", qty=1, cents=1000, store="S01"),
+            sale("ORD-J", "2026-06-01", "P02", qty=2, cents=2000, store="S01"),
+            sale("ORD-K", "2026-06-02", "P01", qty=1, cents=1500, store="S02"),
+            refund("ORD-K", "2026-06-02", "P01", qty=1, cents=-500, store="S02"),
+        ])
+        total = t.query_metrics("2026-06-01", "2026-06-30")
+>       assert (total["net_revenue"], total["orders"], total["qty"]) == (40.0, 3, 3)
+E       assert (45.0, 3, 4) == (40.0, 3, 3)
+E         
+E         At index 0 diff: 45.0 != 40.0
+E         Use -v to get more diff
+
+tests\test_metrics_v3.py:222: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_metrics_v3.py::test_multi_line_order_counts_once - Assertio...
+FAILED tests/test_metrics_v3.py::test_sale_and_refund_in_same_order - Asserti...
+FAILED tests/test_metrics_v3.py::test_refund_only_range - assert 0.0 == -22.0
+FAILED tests/test_metrics_v3.py::test_refund_attributed_to_its_own_date - ass...
+FAILED tests/test_metrics_v3.py::test_refund_qty_is_subtracted_not_added - As...
+FAILED tests/test_metrics_v3.py::test_zero_amount_row_is_neither_sale_nor_refund
+FAILED tests/test_metrics_v3.py::test_store_and_product_filter - AssertionErr...
+FAILED tests/test_metrics_v3.py::test_summary_and_daily_agree_on_same_granularity
+FAILED tests/test_metrics_v3.py::test_callers_stay_consistent - assert (45.0,...
+9 failed, 3 passed in 1.30s

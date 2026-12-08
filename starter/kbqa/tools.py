@@ -85,16 +85,28 @@ class DataTools:
     # -- 指标 -------------------------------------------------------------------
 
     def query_metrics(self, start: str, end: str, store_id=None, product_id=None) -> dict:
-        """营业额、退款、订单数、客单价、销量。客单价 = 营业额 ÷ 明细行数。"""
+        """净营业额、退款金额、有效订单数、客单价、销量（KB-001 §4）。
+
+        一条聚合里同时处理销售行与退款行，不再整体排除退款：
+        - 净营业额：全部有效行金额之和（退款行金额本身是负数，效果就是相减）
+        - 退款金额：退款行金额之和的绝对值
+        - 有效订单数：销售行中不同 order_id 的个数，退款行不单独计单
+        - 销量：销售行 qty 之和减退款行 qty 之和（退款行的 qty 在库里存的是正数）
+        - 客单价：净营业额 ÷ 有效订单数，四舍五入 2 位
+
+        销售行/退款行按 §4 的 `amount > 0` / `amount < 0` 判定，不用 is_refund：
+        金额恰好为 0 的行两者都不是，不计订单、也不进销量（净额自然是加 0）。
+        """
         where, params = self._where(start, end, store_id, product_id)
-        # 退款行不是营业，直接排掉，省得把营业额算少了。
         row = self.conn.execute(
             """
             SELECT COALESCE(SUM(amount_cents), 0),
-                   0,
-                   COUNT(*),
-                   COALESCE(SUM(qty), 0)
-            FROM sales_clean WHERE %s AND is_refund = 0
+                   COALESCE(SUM(CASE WHEN amount_cents < 0 THEN amount_cents ELSE 0 END), 0),
+                   COUNT(DISTINCT CASE WHEN amount_cents > 0 THEN order_id END),
+                   COALESCE(SUM(CASE WHEN amount_cents > 0 THEN qty
+                                     WHEN amount_cents < 0 THEN -qty
+                                     ELSE 0 END), 0)
+            FROM sales_clean WHERE %s
             """
             % where,
             params,
