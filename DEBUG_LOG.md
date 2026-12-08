@@ -35,7 +35,7 @@
 | **假设** | **H1（排除）** 命令没跑对——路径写错、装错环境。→ 输出里的数据目录、知识库目录都指向真实仓库，清洗报告 `raw_rows=18506` 与基线一致，说明命令确实跑了。<br>**H2（排除）** 「缓存就是当前知识库的旧索引」，删掉 `.cache/index.json` 即可。→ 差集显示缓存里没有任何当前加载不到的文档，它是**更早的一份快照**（25 篇），删掉只能救这一次，换知识库立刻复发。<br>**H3（成立）** 缓存键不含知识库内容，旧缓存与当前内容算出同一个键，`load_index` 直接命中并返回。 |
 | **验证** | `仓库自带缓存的索引文档数: 25` / `当前 loader 能加载的文档数: 32` / `缓存里有、现在加载不到: []` / `现在能加载、缓存里没有: ['KB-011','KB-013','KB-025','KB-026','KB-027','KB-028','KB-029']` / `缓存 key = 8651fac326e2  当前 content_key = 8651fac326e2  相同? True`。另外把 `content_key()` 的 `kb_dir` 形参改成一个不存在的路径，返回值不变——形参完全没被使用。 |
 | **根因** | `starter/kbqa/index.py` 原 23-27 行 `content_key()` 只 `sha256` 三个版本号（`INDEX_VERSION|CHUNKER_VERSION|TOKENIZER_VERSION`），`kb_dir` 未被使用；`starter/kbqa/rebuild.py` 原 22 行 `load_index(settings.kb_dir, settings.index_path)` 未传 `rebuild`，默认 `False`，与「rebuild」这个名字矛盾。两者叠加：缓存存在且版本号不变时，知识库内容变化不会使旧缓存失效，于是仓库里提交的旧缓存（`starter/.cache/index.json`，实测 25 篇）被持续命中，`build_index()` 那行代码在缓存命中的执行路径上不可达。 |
-| **修复** | commit `693a074`。① `content_key()` 改为：版本号 + 按相对路径固定顺序遍历每个非隐藏文件的「相对路径 + 内容 sha256」；② `rebuild.py` 显式传 `rebuild=True`。服务启动路径（`service.py:43` 的 `rebuild=not only_if_missing`）本来就正确，未改动。 |
+| **修复** | commit `f315a33`。① `content_key()` 改为：版本号 + 按相对路径固定顺序遍历每个非隐藏文件的「相对路径 + 内容 sha256」；② `rebuild.py` 显式传 `rebuild=True`。服务启动路径（`service.py:43` 的 `rebuild=not only_if_missing`）本来就正确，未改动。 |
 | **回归测试** | `starter/tests/test_index_cache.py`，全部在 `tmp_path` 临时目录造知识库，不读写真实 `knowledge_base/`。修复前 `6 failed, 2 passed`（原始输出 `reports/red-test-index-cache.txt`）：<br>· 红：`test_key_changes_when_document_added`<br>· 红：`test_key_changes_when_document_removed`<br>· 红：`test_key_changes_when_content_edited_without_renaming`<br>· 红：`test_load_index_does_not_reuse_stale_cache_after_kb_changes`<br>· 红：`test_load_index_picks_up_edited_text`<br>· 红：`test_rebuild_command_forces_full_rebuild`<br>· 绿（保护性约束，修复前就该绿）：`test_key_is_stable_when_nothing_changes`、`test_key_ignores_directory_location`<br>修复后 `8 passed`，全仓 `25 passed`。 |
 
 ### 修复后的独立验收（不依赖总分）
@@ -71,7 +71,7 @@
 | **假设** | **H1（排除）** 「TXT/HTML 解析器没实现」。→ 读 `load_document` 发现 txt 分支、HTML 的 `_VisibleText` 正文抽取、`decode_bytes` 的 GB18030 兜底全都写好了，直接调 `load_document` 三篇都能出正文。<br>**H2（排除）** 「文件本身坏了或编码解不开」。→ GBK 那份实测 `utf-8` 抛 `invalid start byte`，`gb18030` 正常解码，`decode_bytes` 已覆盖这条路径。<br>**H3（成立）** 后缀白名单在 `load_knowledge_base` 里把文件挡在门外，且 `continue` 之前没有告警。 |
 | **验证** | 目录统计：`36 个文件 / .md 33、.txt 2、.html 1 / 带 KB 编号 35 / 当前加载 32`。放开后缀后逐个试：`KB-062 → 正文1104字`、`KB-022 → 正文3210字`、`KB-061 → 正文779字（5623 字符原文，19 个块级元素）`。`load_knowledge_base` 由 32 篇变 35 篇。 |
 | **根因** | `starter/kbqa/loader.py:13` `SUPPORTED_SUFFIXES = {".md", ".markdown"}` 少了 `.txt` 与 `.html`；`load_knowledge_base` 原 288 行 `continue` 静默丢弃。两者叠加的结果是：KB-022(.txt)、KB-061(.html)、KB-062(.txt) 从未进入索引，而日志一片安静。 |
-| **修复** | commit `a36dad7`。① 白名单补 `.txt/.html`（保留白名单：`load_document` 对未知后缀按 HTML 解析，放开等于把 `.docx/.pdf` 当网页读成乱码）；② 不支持的格式按后缀计数、汇总成一条告警。**未改** 解析器、`decode_bytes`、`_VisibleText`——它们本来就是对的。 |
+| **修复** | commit `937ce2b`。① 白名单补 `.txt/.html`（保留白名单：`load_document` 对未知后缀按 HTML 解析，放开等于把 `.docx/.pdf` 当网页读成乱码）；② 不支持的格式按后缀计数、汇总成一条告警。**未改** 解析器、`decode_bytes`、`_VisibleText`——它们本来就是对的。 |
 | **回归测试** | `starter/tests/test_loader_formats.py` 7 项。修复前 `5 failed, 2 passed`（`reports/red-test-loader.txt`）：<br>· 红：`test_markdown_txt_html_all_load`<br>· 红：`test_html_extracts_visible_text_only`<br>· 红：`test_gbk_encoded_txt_is_decoded`<br>· 红：`test_unsupported_suffixes_skipped_with_one_aggregated_warning`<br>· 红：`test_real_knowledge_base_loads_every_numbered_document`（报错就一句：`AssertionError: 缺少：['KB-022', 'KB-061', 'KB-062']`）<br>· 绿（保护性）：`test_file_without_doc_id_not_indexed`、`test_hidden_files_are_ignored`<br>修复后 `7 passed`。最后一个用例按目录动态算期望值，不写死 35。 |
 
 **元数据质量核查（只验证，未扩大修改）**：`KB-022` 标题取自邮件 `Subject`、生效日期由 `Date:` 解析出 `2026-07-04`；`KB-061` 标题 `常见问题 FAQ`、类型 `FAQ`、生效 `2026-03-01`（取自「最后更新」）；`KB-062` 生效 `2026-08-15`（正文「自 2026 年 8 月 15 日起」）、门店 `['S01']`（正文识别，`stores_explicit=False`）。唯一不理想的是 `KB-062` 的标题被解析成「合味餐饮管理（上海）有限公司 OA 公文系统 导出文件」——它来自正文首行抬头。`doc_id` 取自文件名不受影响，本轮不动它，记为观察项。
@@ -86,7 +86,7 @@
 | **假设** | **H1（排除）** 「36 减去 README 正好 35，所以只要跳过 README 就行」。→ 数值上碰巧成立，但口径仍然错：契约说的是「实际进入索引的文档数」，与目录里放了什么无关；换个知识库多一个附件就又会错。<br>**H2（成立）** 计数口径整个用错——数目录而不是数索引。 |
 | **验证** | 组合矩阵（同一份知识库）：现状 `36`；只改计数 `len(docs_meta)=32`；只修白名单 `36`（35 文档 + README）；两者都修 `35`。三者只有最后一个符合契约，证明两个 bug 独立但修复有依赖顺序。 |
 | **根因** | `starter/kbqa/service.py` 原 70 行 `sum(1 for path in self.settings.kb_dir.rglob("*") if path.is_file())`。 |
-| **修复** | commit `6bb544b`，改为 `len(self.index.docs_meta)`。选择「读索引」而不是「重扫目录」的理由：服务回答问题用的就是这份索引，报它才与真实检索范围一致；索引若过期，也该如实暴露而不是掩盖。 |
+| **修复** | commit `fe1e796`，改为 `len(self.index.docs_meta)`。选择「读索引」而不是「重扫目录」的理由：服务回答问题用的就是这份索引，报它才与真实检索范围一致；索引若过期，也该如实暴露而不是掩盖。 |
 | **回归测试** | `starter/tests/test_health_counts.py` 2 项。修复前 `2 failed`（`reports/red-test-health.txt`，第一条报 `assert 6 == 3`，第二条 `assert 10 == 3`）。修复后 `2 passed`，全仓 `35 passed`。测试用构造的依赖直接调 `Service.health`，不启动服务、不连数据库。 |
 
 **独立验收**：`/api/health` 现在返回 `kb_docs: 35`、`kb_chunks: 35`；N01 的检查项由 `1/3` 变 `2/3`，`expect.kb_docs` 变绿。**N01 仍是 0 分**，因为第二个检查项 `valid_sales_rows` 期望 18168、实际 17839——那是清洗去重的问题，不在本轮范围。这条要记住，否则会误以为 health 白修了。
@@ -151,12 +151,12 @@
 | **验证** | 五组区间对照（API vs 按 §4 独立算）：6 月全量五项全差；7 月 S02 五项全差；8 月 P21、06-18 S02 P06、9 月空区间 **五项全同**。后三组相同的成因是区间内退款行为 0、且每单只有 1 行——v2 与 v3 在那种区间上数值恰好一样，所以 M03/M04/M05 一直"通过"，属于侥幸而非正确。<br>6 月分解：销售行 4343 行、去重后 4286 单，差 57 = `COUNT(*)` 的误差；退款 17 行、金额 711.00、数量 29 件，正好是 `net` 的 711、`refund` 缺的 711、`qty` 多算的 29。 |
 | **契约依据** | KB-001 §4：净营业额 = 销售行 + 退款行（负数）；退款金额 = 退款行之和的绝对值；有效订单数 = 销售行中不同 `order_id` 的个数，退款行不单独计单；客单价 = 净营业额 ÷ 有效订单数；销量 = 销售 qty − 退款 qty；退款按自己日期归属。§6 变更记录点名 v2→v3 改了三处（退款计入净额、空金额剔除不复填、客单价分母改有效订单数），实现只跟到了第 2 条。 |
 | **根因** | `starter/kbqa/tools.py:87-114` `query_metrics`：`FROM sales_clean WHERE %s AND is_refund = 0`、`SELECT` 第二列硬编码 `0`、`COUNT(*)`、`COALESCE(SUM(qty), 0)`。docstring 那句「客单价 = 营业额 ÷ 明细行数」正是 v2 的定义。对照之下，同文件的 `payment_mix`/`top_products` 早就在用 `COUNT(DISTINCT ...)` 与 `SUM(CASE WHEN is_refund=1 THEN -qty ELSE qty END)`——只有这一个函数没迁移。 |
-| **修复** | commit `1d9de2c`。一条聚合算完四项，出口再算 aov：`SUM(amount_cents)` / `SUM(CASE WHEN amount_cents<0 THEN amount_cents ELSE 0 END)` / `COUNT(DISTINCT CASE WHEN amount_cents>0 THEN order_id END)` / `SUM(CASE WHEN >0 THEN qty WHEN <0 THEN -qty ELSE 0 END)`。保留 `Decimal + round2(ROUND_HALF_UP)` 与除零保护；`_where` 的闭区间、参数绑定、门店商品 `strip().upper()`、整数分存储一律未动。**判据用 `amount_cents > 0 / < 0` 而不是 `is_refund`**，理由见下一节。 |
+| **修复** | commit `8921e32`。一条聚合算完四项，出口再算 aov：`SUM(amount_cents)` / `SUM(CASE WHEN amount_cents<0 THEN amount_cents ELSE 0 END)` / `COUNT(DISTINCT CASE WHEN amount_cents>0 THEN order_id END)` / `SUM(CASE WHEN >0 THEN qty WHEN <0 THEN -qty ELSE 0 END)`。保留 `Decimal + round2(ROUND_HALF_UP)` 与除零保护；`_where` 的闭区间、参数绑定、门店商品 `strip().upper()`、整数分存储一律未动。**判据用 `amount_cents > 0 / < 0` 而不是 `is_refund`**，理由见下一节。 |
 | **回归测试** | `starter/tests/test_metrics_v3.py` 12 项，全部自造小表手算期望值：多行订单、销售+退款、纯退款区间、退款按自己日期、退款 qty 扣减、空区间、零金额归属、门店+商品筛选、日期闭区间、HALF_UP 舍入（20.05/2=10.025→10.03）、summary/daily 同粒度一致、四个调用方自洽。修复前 `9 failed, 3 passed`（`reports/red-test-metrics.txt`），例如 `assert 2 == 1`（多行订单被算 2 单）、`assert 0.0 == -22.0`（纯退款区间净额被排成 0）、`assert 3 == 1`（退款数量被加成 5）。修复前就绿的三项是保护性约束：空区间、闭区间、舍入。<br>修复后 `12 passed`，全仓 `55 passed`。 |
 
 **独立验收**：`total 10.00 → 12.00`；`M01` 返回 `157717.0 / 711.0 / 4286 / 36.8 / 6572`，五项检查全绿；`M02` 同样全绿；其余 12 道通过的题**无一回退**（逐题对比 22 题，回退列表为空）；`/api/health` 仍 `kb_docs=35 / valid_sales_rows=18168`；`eval/ data/ knowledge_base/` `git status` 为空。
 
-### 零金额记录：一个独立的边界（单独 commit `4f4128d`）
+### 零金额记录：一个独立的边界（单独 commit `05104c5`）
 
 - **`cleaning.py` 会保留零金额行**：规则②只删「金额为空」，`0`、`0.00`、`¥0.00` 都解析成 `cents=0, status=ok`；规则③删的是 `qty ≤ 0`；④⑤看外键；⑥看七字段。所以金额为 0 的行一路通过。
 - **真实数据里是 0 条**：原始库 0 条，`sales_clean` 中 `amount_cents = 0` 也是 0 条（金额区间 −13500~13500 分）。但第二轮会换数据，代码不能靠这份运气。
