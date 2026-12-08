@@ -150,3 +150,18 @@ def test_rebuild_command_forces_full_rebuild(tmp_path: Path, monkeypatch) -> Non
 
     assert rebuild_module.main() == 0
     assert seen.get("rebuild") is True, "rebuild 命令没有要求忽略缓存"
+
+
+def test_key_changes_when_document_of_new_format_added(tmp_path: Path) -> None:
+    """换成 .txt 或 .html 格式新增文档，同样要让缓存失效。"""
+    kb = make_kb(tmp_path, {"KB-901_退款政策.md": DOC_REFUND})
+    before = content_key(kb)
+    (kb / "KB-903_投诉处理.txt").write_text(DOC_COMPLAINT, encoding="utf-8")
+    after_txt = content_key(kb)
+    assert after_txt != before
+
+    (kb / "KB-904_常见问题FAQ.html").write_text(
+        "<html><head><title>FAQ</title></head><body><p>怎么开发票</p></body></html>",
+        encoding="utf-8",
+    )
+    assert content_key(kb) != after_txt

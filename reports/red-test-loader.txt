@@ -1,0 +1,113 @@
+FFFF..F                                                                  [100%]
+================================== FAILURES ===================================
+_______________________ test_markdown_txt_html_all_load _______________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-5/test_markdown_txt_html_all_loa0')
+
+    def test_markdown_txt_html_all_load(tmp_path: Path) -> None:
+        kb = make_kb(
+            tmp_path,
+            {
+                "KB-901_退款政策.md": REFUND_MD,
+                "KB-902_营业时间调整.txt": ORDER_TXT,
+                "KB-903_常见问题FAQ.html": FAQ_HTML,
+            },
+        )
+        docs, _ = load_knowledge_base(kb)
+        loaded = {doc.doc_id: doc for doc in docs}
+>       assert set(loaded) == {"KB-901", "KB-902", "KB-903"}
+E       AssertionError: assert {'KB-901'} == {'KB-901', 'KB-902', 'KB-903'}
+E         
+E         Extra items in the right set:
+E         'KB-902'
+E         'KB-903'
+E         Use -v to get more diff
+
+tests\test_loader_formats.py:75: AssertionError
+____________________ test_html_extracts_visible_text_only _____________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-5/test_html_extracts_visible_tex0')
+
+    def test_html_extracts_visible_text_only(tmp_path: Path) -> None:
+        kb = make_kb(tmp_path, {"KB-903_常见问题FAQ.html": FAQ_HTML})
+        docs, _ = load_knowledge_base(kb)
+>       assert len(docs) == 1
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests\test_loader_formats.py:86: AssertionError
+_______________________ test_gbk_encoded_txt_is_decoded _______________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-5/test_gbk_encoded_txt_is_decode0')
+
+    def test_gbk_encoded_txt_is_decoded(tmp_path: Path) -> None:
+        """KB-062 是 GBK 导出的，UTF-8 解不开时必须回落到 GB18030。"""
+        body = "KB-905\n\n# 旧OA导出通知\n\n门店营业时间调整为十点至二十二点。\n"
+        kb = make_kb(tmp_path, {"KB-905_旧OA导出通知.txt": body.encode("gb18030")})
+        with pytest.raises(UnicodeDecodeError):
+            body.encode("gb18030").decode("utf-8")  # 前提：这份内容确实不是 UTF-8
+        docs, warnings = load_knowledge_base(kb)
+>       assert len(docs) == 1
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests\test_loader_formats.py:107: AssertionError
+________ test_unsupported_suffixes_skipped_with_one_aggregated_warning ________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-5/test_unsupported_suffixes_skip0')
+
+    def test_unsupported_suffixes_skipped_with_one_aggregated_warning(tmp_path: Path) -> None:
+        """不支持的格式要跳过，但不能刷屏：按后缀汇总成一条告警。"""
+        kb = make_kb(
+            tmp_path,
+            {
+                "KB-901_退款政策.md": REFUND_MD,
+                "KB-910_旧表格.docx": b"PK\x03\x04binary",
+                "KB-911_合同扫描.docx": b"PK\x03\x04binary",
+                "KB-912_报表.pdf": b"%PDF-1.7 binary",
+            },
+        )
+        docs, warnings = load_knowledge_base(kb)
+        assert [doc.doc_id for doc in docs] == ["KB-901"]
+        aggregated = [item for item in warnings if "不支持" in item]
+>       assert len(aggregated) == 1, "不支持的格式应汇总为一条告警，实际：%r" % warnings
+E       AssertionError: 不支持的格式应汇总为一条告警，实际：[]
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests\test_loader_formats.py:126: AssertionError
+___________ test_real_knowledge_base_loads_every_numbered_document ____________
+
+    def test_real_knowledge_base_loads_every_numbered_document() -> None:
+        """真实知识库里有多少篇 KB 编号文档，索引里就该有多少篇（不写死数字）。"""
+        kb = Path(__file__).resolve().parents[2] / "knowledge_base"
+        if not kb.is_dir():
+            pytest.skip("找不到真实知识库目录：%s" % kb)
+        expected = {
+            match.group(1)
+            for path in kb.rglob("*")
+            if path.is_file()
+            and path.suffix.lower() in INDEXABLE_SUFFIXES
+            and (match := re.match(r"^(KB-\d+)", path.name))
+        }
+        docs, _ = load_knowledge_base(kb)
+        actual = {doc.doc_id for doc in docs}
+        assert expected, "真实知识库里没有扫到任何编号文档，测试本身失效"
+>       assert actual == expected, "缺少：%s" % sorted(expected - actual)
+E       AssertionError: 缺少：['KB-022', 'KB-061', 'KB-062']
+E       assert {'KB-001', 'K...'KB-012', ...} == {'KB-001', 'K...'KB-012', ...}
+E         
+E         Extra items in the right set:
+E         'KB-022'
+E         'KB-062'
+E         'KB-061'
+E         Use -v to get more diff
+
+tests\test_loader_formats.py:166: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_loader_formats.py::test_markdown_txt_html_all_load - Assert...
+FAILED tests/test_loader_formats.py::test_html_extracts_visible_text_only - a...
+FAILED tests/test_loader_formats.py::test_gbk_encoded_txt_is_decoded - assert...
+FAILED tests/test_loader_formats.py::test_unsupported_suffixes_skipped_with_one_aggregated_warning
+FAILED tests/test_loader_formats.py::test_real_knowledge_base_loads_every_numbered_document
+5 failed, 2 passed in 0.46s

@@ -10,7 +10,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 
-SUPPORTED_SUFFIXES = {".md", ".markdown"}
+#: 知识库里实际出现的三种正文格式。这里保持白名单而不是“什么都能读”：
+#: `load_document` 对未知后缀会按 HTML 解析，放开白名单等于把 .docx/.pdf
+#: 这类二进制当网页读，产出的是乱码而不是文档。
+SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ".html"}
 
 #: 文件名开头的编号就是 doc_id，与文件格式无关（契约 §0）。
 _DOC_ID = re.compile(r"^(KB-\d+)")
@@ -280,12 +283,17 @@ def load_knowledge_base(kb_dir: Path) -> tuple[list[Document], list[str]]:
     documents: list[Document] = []
     warnings: list[str] = []
     seen: dict[str, Path] = {}
+    #: 不支持的后缀按格式计数，最后汇总成一条告警。
+    #: 一个文件一条会刷屏，一条都不报则这类丢失永远看不见。
+    skipped: dict[str, int] = {}
     if not kb_dir.exists():
         return documents, ["知识库目录不存在：%s" % kb_dir]
     for path in sorted(kb_dir.rglob("*")):
         if not path.is_file() or path.name.startswith("."):
             continue
         if path.suffix.lower() not in SUPPORTED_SUFFIXES:
+            suffix = path.suffix.lower() or "(无后缀)"
+            skipped[suffix] = skipped.get(suffix, 0) + 1
             continue
         document = load_document(path)
         if document is None:
@@ -300,4 +308,12 @@ def load_knowledge_base(kb_dir: Path) -> tuple[list[Document], list[str]]:
         seen[document.doc_id] = path
         warnings.extend(document.warnings)
         documents.append(document)
+    if skipped:
+        detail = "、".join(
+            "%s×%d" % (suffix, count) for suffix, count in sorted(skipped.items())
+        )
+        warnings.append(
+            "跳过 %d 个不支持的文件格式：%s（当前支持 %s）"
+            % (sum(skipped.values()), detail, "、".join(sorted(SUPPORTED_SUFFIXES)))
+        )
     return documents, warnings
