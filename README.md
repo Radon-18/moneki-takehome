@@ -1,6 +1,7 @@
 # Moneki.ai 实操任务：经营看板 + 文档问答服务
 
-一个只依赖 Python 标准库的检索与指标服务：数字走 SQLite，规定走本地知识库文档。
+数字走 SQLite，规定走本地知识库文档。检索、指标、清洗三层只用 Python 标准库，
+HTTP 层是 FastAPI + Uvicorn（`starter/kbqa/server.py`），调大模型时才用到 `httpx`（`starter/kbqa/llm.py`）。
 本仓库是在前同事留下的 `starter/` 上做的修复，**公开评测 22 题全部通过（22.00 / 22.00）**，
 测试 114 项全绿。
 
@@ -10,22 +11,25 @@
 
 ## 快速开始
 
-需要 Python 3.12。以下命令都在仓库根目录执行，Windows / macOS 通用（`PY` 换成自己的解释器路径）。
+需要 Python 3.12。以下命令都在仓库根目录执行；路径是 POSIX 写法，Windows 下换成 `\`，
+注释里给了对应的 Windows 路径。
 
 ```bash
 # 1. 装依赖
 cd starter
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt        # Windows: .venv\Scripts\pip.exe
+python3.12 -m venv .venv                            # Windows: python -m venv .venv
+.venv/bin/pip install -r requirements.txt           # Windows: .venv\Scripts\pip.exe install -r requirements.txt
 
 # 2. 从 ../data 与 ../knowledge_base 重建清洗表和检索索引（一条命令搞定）
-.venv/bin/python -m kbqa.rebuild                  # Windows: .venv\Scripts\python.exe -m kbqa.rebuild
+.venv/bin/python -m kbqa.rebuild                    # Windows: .venv\Scripts\python.exe -m kbqa.rebuild
 
 # 3. 起服务
 .venv/bin/python -m uvicorn kbqa.server:app --host 127.0.0.1 --port 8000
 
-# 4. 另开一个终端跑评测
-python3 eval/run_eval.py --base-url http://localhost:8000 --questions eval/public_questions.jsonl
+# 4. 另开一个终端跑评测（用同一个 venv 的解释器：评测脚本要 import httpx）
+starter/.venv/bin/python eval/run_eval.py --base-url http://127.0.0.1:8000 \
+    --questions eval/public_questions.jsonl
+# Windows: starter\.venv\Scripts\python.exe eval\run_eval.py --base-url http://127.0.0.1:8000 --questions eval\public_questions.jsonl
 ```
 
 装了 `make` 的话，`.venv` 建好后 `make rebuild` / `make run` / `make test` 是等价写法。
