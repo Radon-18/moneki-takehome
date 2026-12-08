@@ -1,0 +1,64 @@
+# DEBUG_LOG
+
+第一轮调试记录。一个 bug 一条，按「现象 / 假设 / 验证 / 根因 / 修复 / 回归测试」六项写，
+末尾是 AI 用法记录。所有数字都来自实际运行的输出，原始报告与测试输出在 `reports/`。
+
+环境：Windows 11 + Python 3.12.13 + 本机无 `make`，等价命令为
+`python -m kbqa.rebuild` / `python -m uvicorn kbqa.server:app --host 127.0.0.1 --port 8000`。
+
+---
+
+## Bug #1 索引缓存永不失效，`rebuild` 命令不重建
+
+| 项 | 内容 |
+| --- | --- |
+| **现象** | ① `python -m kbqa.rebuild` 只花 0.2 秒，输出「索引完成：25 篇文档，25 个片段」；② `/api/health` 返回 `kb_chunks=25`，而知识库目录里有 35 个带 KB 编号的文档；③ 公开评测 22 题只有 7 分，其中专题文档「检索不到」的题（R01/R08/R10/R11/R13）全为 0；④ 修改知识库任意文件后重跑 rebuild，缓存键与输出完全不变。 |
+| **假设** | **H1（排除）** 命令没跑对——路径写错、装错环境。→ 输出里的数据目录、知识库目录都指向真实仓库，清洗报告 `raw_rows=18506` 与基线一致，说明命令确实跑了。<br>**H2（排除）** 「缓存就是当前知识库的旧索引」，删掉 `.cache/index.json` 即可。→ 差集显示缓存里没有任何当前加载不到的文档，它是**更早的一份快照**（25 篇），删掉只能救这一次，换知识库立刻复发。<br>**H3（成立）** 缓存键不含知识库内容，旧缓存与当前内容算出同一个键，`load_index` 直接命中并返回。 |
+| **验证** | `仓库自带缓存的索引文档数: 25` / `当前 loader 能加载的文档数: 32` / `缓存里有、现在加载不到: []` / `现在能加载、缓存里没有: ['KB-011','KB-013','KB-025','KB-026','KB-027','KB-028','KB-029']` / `缓存 key = 8651fac326e2  当前 content_key = 8651fac326e2  相同? True`。另外把 `content_key()` 的 `kb_dir` 形参改成一个不存在的路径，返回值不变——形参完全没被使用。 |
+| **根因** | `starter/kbqa/index.py` 原 23-27 行 `content_key()` 只 `sha256` 三个版本号（`INDEX_VERSION|CHUNKER_VERSION|TOKENIZER_VERSION`），`kb_dir` 未被使用；`starter/kbqa/rebuild.py` 原 22 行 `load_index(settings.kb_dir, settings.index_path)` 未传 `rebuild`，默认 `False`，与「rebuild」这个名字矛盾。两者叠加：仓库里提交的旧缓存（`starter/.cache/index.json`，25 篇）永远命中，`build_index()` 那行代码在执行路径上根本不可达。 |
+| **修复** | commit `693a074`。① `content_key()` 改为：版本号 + 按相对路径固定顺序遍历每个非隐藏文件的「相对路径 + 内容 sha256」；② `rebuild.py` 显式传 `rebuild=True`。服务启动路径（`service.py:43` 的 `rebuild=not only_if_missing`）本来就正确，未改动。 |
+| **回归测试** | `starter/tests/test_index_cache.py`，全部在 `tmp_path` 临时目录造知识库，不读写真实 `knowledge_base/`。修复前 `6 failed, 2 passed`（原始输出 `reports/red-test-index-cache.txt`）：<br>· 红：`test_key_changes_when_document_added`<br>· 红：`test_key_changes_when_document_removed`<br>· 红：`test_key_changes_when_content_edited_without_renaming`<br>· 红：`test_load_index_does_not_reuse_stale_cache_after_kb_changes`<br>· 红：`test_load_index_picks_up_edited_text`<br>· 红：`test_rebuild_command_forces_full_rebuild`<br>· 绿（保护性约束，修复前就该绿）：`test_key_is_stable_when_nothing_changes`、`test_key_ignores_directory_location`<br>修复后 `8 passed`，全仓 `25 passed`。 |
+
+### 修复后的独立验收（不依赖总分）
+
+总分仍是 **7.00 / 22.00**，与修复前一致，但这不代表修复无效——检索链上还有别的故障在遮挡。
+用与总分无关的独立证据判定：
+
+```
+真实 rebuild：索引完成：32 篇文档，32 个片段，缓存键 060503553e9e   （原 25 篇，键 8651fac326e2）
+索引里现在有 32 篇文档
+原先缺失的 7 篇，现在仍缺: 无（全部已进索引）
+```
+
+即：旧缓存里没有的 `KB-011/013/025/026/027/028/029` 已全部进入索引。
+分数未变的原因是**另外的故障**（见下节「留给下一个 bug 的线索」），与本条修复无关。
+
+### 留给下一个 bug 的线索（本条不处理）
+
+修复后对 `/api/retrieve` 请求「外卖订单多久内可以申请退款」并取 `top_k=10`，
+返回的 10 条 `score` **全部是 0.0**，顺序恰好是 `docs_meta` 的字典顺序，
+`KB-013` 根本不在其中。这说明当前结果不是「打分排序」，而是「不足 top_k 就顺序补齐」的分支。
+所以 R01 失分的直接原因是**打分/切块**，而不是文档没进索引。
+（我最初口头判断过「KB-013 排在第 6 名之后」，实测后否定：它没有分数，是补齐序列太靠后。
+ 这条写在这里，避免后面误把「补齐全覆盖」当成「检索正常」。）
+
+---
+
+## AI 用法
+
+用 AI 编程工具做了：读仓库文档、梳理调用链、生成只读验证脚本、起草测试骨架。
+按规定记下 AI 给过**错误或不可靠**的判断，以及怎么发现的：
+
+1. **以为服务启动路径也要改。** 准备阶段我断定「`service.py` 和 `rebuild.py` 都要补 `rebuild=True`」。
+   实际读 `service.py:43` 发现写的是 `rebuild=not only_if_missing`，启动时 `only_if_missing=True` →
+   `rebuild=False` 读缓存，`Service.rebuild()` 手动调用时才会强制重建——本来就是对的。
+   **纠正方式**：不采信结论，逐行读源码，再用 `grep -n "load_index"` 确认只有两处调用。
+2. **把两个独立问题塞进同一条诊断。** 我最初的「问题五」把「`health` 的 `kb_docs` 数的是目录文件数」
+   和「`index.py` 把每篇文档压成 1 个片段」写成一条，属于模糊归因，已拆成两条待验证项。
+3. **数量概念混用。** 准备笔记里 36（目录文件数）、35（带 KB 编号的文档）、32（当前 loader 实际加载）、
+   25（旧缓存里的文档）出现在不同段落却没说清区别，容易让人误以为它们应相等。
+   现在统一口径：`kb_docs` 应为「实际进入索引的文档数」，与 35/36 无关，属于另一条待修问题。
+4. **差点被「补齐顺序」骗过。** 看到 R01 返回 5 条文档就以为「检索在正常工作、只是排序靠后」，
+   实测 `score` 全 0 才发现走的是补齐分支。**教训**：看检索结果必须看分数，不能只看条数。
+
+AI 生成的代码在提交前都跑过：新增 8 项测试 + 原有 17 项测试 = 25 项全绿，且先确认过修复前是红的。
