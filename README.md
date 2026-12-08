@@ -120,4 +120,4 @@ DEBUG_LOG.md          逐个问题的调试记录
 - **补齐只是凑数。** 真实命中不足 `top_k` 时补上的片段 `score = 0`、标 `padded=True`，
   问答链路不会拿它们作答，但 `/api/retrieve` 会返回（契约 §4 要求恰好 `top_k` 条）。
 - `starter/var/index.json`、`starter/var/index.json.bak` 是历史遗留文件，服务不读它们
-  （真实缓存路径是 `starter/.cache/index.json`），未做清理。
+  （真实缓存路径是 `starter/.cache/index.json`）。交付前已移出仓库另行备份，运行时不需要这两个文件。
