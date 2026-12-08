@@ -291,21 +291,49 @@ class Retriever:
         # 契约 §4：索引里的片段够的时候必须恰好给 top_k 条。
         # 每篇文档只占一格的规则、以及“一个词都没命中”的片段，都可能让结果不足，
         # 这里按分数从高到低补齐；补上的标成 padded，问答链路不会拿它们作答。
+        #
+        # 补位顺序分三段：① 有分、且所属文档还没进 top-k 的片段；② 没分、文档也没进过的；
+        # ③ 剩下所有片段（这时才允许同一篇文档出现第二个片段）。
+        # 先铺满不同文档，是因为「多给几篇候选」比「同一篇给三段」有用得多；
+        # 第③段是兜底——片段总数确实不够时，宁可重复文档也不能少给条数。
         if len(hits) < top_k:
             scored = {position for _, position in adjusted}
-            remaining = [(score, position) for score, position in adjusted if position not in taken]
-            # 一个词都没命中的片段用来垫最后几格：每篇文档先出一段，
-            # 同一篇连着占满几格没什么意义。
-            unscored: dict[str, list[int]] = {}
+            taken_docs = {hit.doc_id for hit in hits}
+
+            def doc_of(position: int) -> str:
+                return self.index.chunks[position].doc_id
+
+            fresh_scored = [
+                (score, position)
+                for score, position in adjusted
+                if position not in taken and doc_of(position) not in taken_docs
+            ]
+            unscored_by_doc: dict[str, list[int]] = {}
             for position in sorted(allowed):
                 if position in taken or position in scored:
                     continue
-                unscored.setdefault(self.index.chunks[position].doc_id, []).append(position)
-            while any(unscored.values()):
-                for positions in unscored.values():
+                if doc_of(position) in taken_docs:
+                    continue
+                unscored_by_doc.setdefault(doc_of(position), []).append(position)
+            fresh_unscored: list[tuple[float, int]] = []
+            while any(unscored_by_doc.values()):
+                for positions in unscored_by_doc.values():
                     if positions:
-                        remaining.append((0.0, positions.pop(0)))
-            for score, position in remaining:
+                        fresh_unscored.append((0.0, positions.pop(0)))
+
+            fresh = {position for _, position in fresh_scored + fresh_unscored}
+            repeats = [
+                (score, position)
+                for score, position in adjusted
+                if position not in taken and position not in fresh
+            ]
+            repeats += [
+                (0.0, position)
+                for position in sorted(allowed)
+                if position not in taken and position not in scored and position not in fresh
+            ]
+
+            for score, position in fresh_scored + fresh_unscored + repeats:
                 if len(hits) >= top_k:
                     break
                 taken.add(position)

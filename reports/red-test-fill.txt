@@ -1,0 +1,31 @@
+F.                                                                       [100%]
+================================== FAILURES ===================================
+___________________ test_padding_prefers_distinct_documents ___________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-fill-red/test_padding_prefers_distinct_0')
+
+    def test_padding_prefers_distinct_documents(tmp_path):
+        """命中不足 top_k 时，补齐要先铺不同文档，再重复同一篇。"""
+        kb = write_kb(tmp_path)
+        index = load_index(kb, tmp_path / "index.json", rebuild=True)
+        documents, _ = load_knowledge_base(kb)
+        first = next(d for d in documents if d.doc_id == "KB-921")
+        assert len(chunk_document(first)) > 1, "测试前提：这篇文档本来就切成多块"
+    
+        result = Retriever(index, date(2026, 9, 1)).search("ALPHAMARK7788", top_k=5)
+        doc_ids = [hit.doc_id for hit in result.hits]
+    
+        assert len(doc_ids) == 5, "契约 §4 要求恰好 top_k 条"
+>       assert len(set(doc_ids[:3])) == 3, (
+            "前 3 条只覆盖了 %d 篇文档：%s（同一篇被重复补位）"
+            % (len(set(doc_ids[:3])), doc_ids)
+        )
+E       AssertionError: 前 3 条只覆盖了 1 篇文档：['KB-921', 'KB-921', 'KB-921', 'KB-921', 'KB-921']（同一篇被重复补位）
+E       assert 1 == 3
+E        +  where 1 = len({'KB-921'})
+E        +    where {'KB-921'} = set(['KB-921', 'KB-921', 'KB-921'])
+
+tests\test_index_fill.py:69: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_index_fill.py::test_padding_prefers_distinct_documents - As...
+1 failed, 1 passed in 0.15s
