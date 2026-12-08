@@ -44,6 +44,47 @@
 
 ---
 
+## Bug #2 三篇文档被后缀白名单丢掉，且静默无告警
+
+| 项 | 内容 |
+| --- | --- |
+| **现象** | 索引里只有 32 篇文档，契约与题库期望 35 篇；`kb_warnings` 里只有「跳过没有 KB 编号的文件：README.md」一条，完全看不到丢了东西；R03/R04/R05 三题 0 分。 |
+| **假设** | **H1（排除）** 「TXT/HTML 解析器没实现」。→ 读 `load_document` 发现 txt 分支、HTML 的 `_VisibleText` 正文抽取、`decode_bytes` 的 GB18030 兜底全都写好了，直接调 `load_document` 三篇都能出正文。<br>**H2（排除）** 「文件本身坏了或编码解不开」。→ GBK 那份实测 `utf-8` 抛 `invalid start byte`，`gb18030` 正常解码，`decode_bytes` 已覆盖这条路径。<br>**H3（成立）** 后缀白名单在 `load_knowledge_base` 里把文件挡在门外，且 `continue` 之前没有告警。 |
+| **验证** | 目录统计：`36 个文件 / .md 33、.txt 2、.html 1 / 带 KB 编号 35 / 当前加载 32`。放开后缀后逐个试：`KB-062 → 正文1104字`、`KB-022 → 正文3210字`、`KB-061 → 正文779字（5623 字符原文，19 个块级元素）`。`load_knowledge_base` 由 32 篇变 35 篇。 |
+| **根因** | `starter/kbqa/loader.py:13` `SUPPORTED_SUFFIXES = {".md", ".markdown"}` 少了 `.txt` 与 `.html`；`load_knowledge_base` 原 288 行 `continue` 静默丢弃。两者叠加的结果是：KB-022(.txt)、KB-061(.html)、KB-062(.txt) 从未进入索引，而日志一片安静。 |
+| **修复** | commit `a36dad7`。① 白名单补 `.txt/.html`（保留白名单：`load_document` 对未知后缀按 HTML 解析，放开等于把 `.docx/.pdf` 当网页读成乱码）；② 不支持的格式按后缀计数、汇总成一条告警。**未改** 解析器、`decode_bytes`、`_VisibleText`——它们本来就是对的。 |
+| **回归测试** | `starter/tests/test_loader_formats.py` 7 项。修复前 `5 failed, 2 passed`（`reports/red-test-loader.txt`）：<br>· 红：`test_markdown_txt_html_all_load`<br>· 红：`test_html_extracts_visible_text_only`<br>· 红：`test_gbk_encoded_txt_is_decoded`<br>· 红：`test_unsupported_suffixes_skipped_with_one_aggregated_warning`<br>· 红：`test_real_knowledge_base_loads_every_numbered_document`（报错就一句：`AssertionError: 缺少：['KB-022', 'KB-061', 'KB-062']`）<br>· 绿（保护性）：`test_file_without_doc_id_not_indexed`、`test_hidden_files_are_ignored`<br>修复后 `7 passed`。最后一个用例按目录动态算期望值，不写死 35。 |
+
+**元数据质量核查（只验证，未扩大修改）**：`KB-022` 标题取自邮件 `Subject`、生效日期由 `Date:` 解析出 `2026-07-04`；`KB-061` 标题 `常见问题 FAQ`、类型 `FAQ`、生效 `2026-03-01`（取自「最后更新」）；`KB-062` 生效 `2026-08-15`（正文「自 2026 年 8 月 15 日起」）、门店 `['S01']`（正文识别，`stores_explicit=False`）。唯一不理想的是 `KB-062` 的标题被解析成「合味餐饮管理（上海）有限公司 OA 公文系统 导出文件」——它来自正文首行抬头。`doc_id` 取自文件名不受影响，本轮不动它，记为观察项。
+
+---
+
+## Bug #3 `kb_docs` 数的是目录文件数
+
+| 项 | 内容 |
+| --- | --- |
+| **现象** | `/api/health` 返回 `kb_docs: 36`，而实际进入索引的是 32（修完 Bug #2 后 35）；N01 的 `expect.kb_docs` 检查项失败：`expected 35, actual 36`。 |
+| **假设** | **H1（排除）** 「36 减去 README 正好 35，所以只要跳过 README 就行」。→ 数值上碰巧成立，但口径仍然错：契约说的是「实际进入索引的文档数」，与目录里放了什么无关；换个知识库多一个附件就又会错。<br>**H2（成立）** 计数口径整个用错——数目录而不是数索引。 |
+| **验证** | 组合矩阵（同一份知识库）：现状 `36`；只改计数 `len(docs_meta)=32`；只修白名单 `36`（35 文档 + README）；两者都修 `35`。三者只有最后一个符合契约，证明两个 bug 独立但修复有依赖顺序。 |
+| **根因** | `starter/kbqa/service.py` 原 70 行 `sum(1 for path in self.settings.kb_dir.rglob("*") if path.is_file())`。 |
+| **修复** | commit `6bb544b`，改为 `len(self.index.docs_meta)`。选择「读索引」而不是「重扫目录」的理由：服务回答问题用的就是这份索引，报它才与真实检索范围一致；索引若过期，也该如实暴露而不是掩盖。 |
+| **回归测试** | `starter/tests/test_health_counts.py` 2 项。修复前 `2 failed`（`reports/red-test-health.txt`，第一条报 `assert 6 == 3`，第二条 `assert 10 == 3`）。修复后 `2 passed`，全仓 `35 passed`。测试用构造的依赖直接调 `Service.health`，不启动服务、不连数据库。 |
+
+**独立验收**：`/api/health` 现在返回 `kb_docs: 35`、`kb_chunks: 35`；N01 的检查项由 `1/3` 变 `2/3`，`expect.kb_docs` 变绿。**N01 仍是 0 分**，因为第二个检查项 `valid_sales_rows` 期望 18168、实际 17839——那是清洗去重的问题，不在本轮范围。这条要记住，否则会误以为 health 白修了。
+
+---
+
+## 附：索引缓存不再入库
+
+`git rm --cached starter/.cache/index.json`，`.gitignore` 增加 `/starter/.cache/`。
+
+- **合规性**：契约 §5 只要求「提供一条命令，从 `data/` 和 `knowledge_base/` 重新生成清洗数据和检索索引」，没有要求把索引提交进仓库；`README.md` 的交付要求也只是「包含重建命令」。
+- **依据**：`starter/HANDOVER.md:39` 写着「这个文件我提交进仓库了，新同学 clone 下来不用等建索引」——这正是 Bug #1 的成因：提交的是一份会过期的副本。
+- **无缓存验证**：把 `index.json` 移到 `starter/var/index.json.bak`（备份，未删除）后执行 `python -m kbqa.rebuild`，从零生成「35 篇文档，35 个片段，缓存键 060503553e9e」，与有缓存时算出的键完全一致——指纹是确定性的。
+- 本地那份缓存已由 rebuild 重新生成，仍在 `starter/.cache/`，只是不再被 Git 跟踪。
+
+---
+
 ## AI 用法
 
 用 AI 编程工具做了：读仓库文档、梳理调用链、生成只读验证脚本、起草测试骨架。
@@ -61,4 +102,15 @@
 4. **差点被「补齐顺序」骗过。** 看到 R01 返回 5 条文档就以为「检索在正常工作、只是排序靠后」，
    实测 `score` 全 0 才发现走的是补齐分支。**教训**：看检索结果必须看分数，不能只看条数。
 
-AI 生成的代码在提交前都跑过：新增 8 项测试 + 原有 17 项测试 = 25 项全绿，且先确认过修复前是红的。
+5. **把「36 减 README 等于 35」当成结论。** 这个算术巧合会让人以为「跳过 README 就对了」，
+   实际两个数根本不是一个口径：36 是目录文件数，35 是进索引的文档数。真正该问的是
+   「哪个数字代表索引里真实可检索的范围」，而不是「怎么把 36 调成 35」。
+   纠正方式：把四种组合（36/32/36/35）都算一遍，只有「白名单 + 读索引」同时到位才得 35。
+
+> 另记一条环境问题（不是判断错误，但影响了流程）：`pytest` 默认会在系统临时目录里
+> 清理旧的 `pytest-of-<user>/garbage-*`，这一步被本机沙箱的删除保护拦下。
+> 改为 `--basetemp="var/pytest-tmp-<时间戳>"`，让 pytest 只在项目内的 `var/` 下建临时目录，
+> 既不碰系统临时目录，也不影响 `clean.db`。
+
+AI 生成的代码在提交前都跑过：新增 8（缓存）+ 7（loader）+ 2（health）项测试，
+加原有 17 项 = **35 项全绿**，且每一项都先确认过修复前是红的。

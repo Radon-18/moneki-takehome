@@ -11,6 +11,9 @@ __pycache__/
 /report.json
 /report.md
 
+# 索引缓存：rebuild / 首次启动就会重新生成，入库只会变成一份会过期的副本
+/starter/.cache/
+
 # 编辑器与系统文件
 .vscode/
 .idea/
