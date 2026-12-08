@@ -1,0 +1,218 @@
+FFF.F.FFFFFFF                                                            [100%]
+================================== FAILURES ===================================
+__________________ test_every_chunk_of_a_document_is_indexed __________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_every_chunk_of_a_document0')
+
+    def test_every_chunk_of_a_document_is_indexed(tmp_path):
+        """一篇文档切出几块，索引里就该有几块。"""
+        _, index, documents = build(tmp_path)
+        document = next(d for d in documents if d.doc_id == "KB-901")
+        expected = [chunk.chunk_id for chunk in chunk_document(document)]
+        actual = [chunk.chunk_id for chunk in index.chunks if chunk.doc_id == "KB-901"]
+    
+        assert len(expected) > 1, "测试前提：这篇文档本来就该切成多块"
+>       assert actual == expected, "索引里只剩 %s，切块输出是 %s" % (actual, expected)
+E       AssertionError: 索引里只剩 ['KB-901#5']，切块输出是 ['KB-901#1', 'KB-901#2', 'KB-901#3', 'KB-901#4', 'KB-901#5']
+E       assert ['KB-901#5'] == ['KB-901#1', ...', 'KB-901#5']
+E         
+E         At index 0 diff: 'KB-901#5' != 'KB-901#1'
+E         Right contains 4 more items, first extra item: 'KB-901#2'
+E         Use -v to get more diff
+
+tests\test_index_chunks.py:108: AssertionError
+________________ test_surviving_chunk_is_not_only_the_last_one ________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_surviving_chunk_is_not_on0')
+
+    def test_surviving_chunk_is_not_only_the_last_one(tmp_path):
+        """压平的典型症状是每篇只留最后一块，这里直接把它钉住。"""
+        _, index, documents = build(tmp_path)
+        document = next(d for d in documents if d.doc_id == "KB-901")
+        all_ids = [chunk.chunk_id for chunk in chunk_document(document)]
+        indexed = {chunk.chunk_id for chunk in index.chunks if chunk.doc_id == "KB-901"}
+    
+>       assert all_ids[0] in indexed, "第一篇切块 %s 没进索引" % all_ids[0]
+E       AssertionError: 第一篇切块 KB-901#1 没进索引
+E       assert 'KB-901#1' in {'KB-901#5'}
+
+tests\test_index_chunks.py:118: AssertionError
+________________________ test_middle_chunk_is_present _________________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_middle_chunk_is_present0')
+
+    def test_middle_chunk_is_present(tmp_path):
+        """文档中段既不是第一篇也不是最后一篇，最容易在压平里被吃掉。"""
+        _, index, documents = build(tmp_path)
+        document = next(d for d in documents if d.doc_id == "KB-901")
+        all_ids = [chunk.chunk_id for chunk in chunk_document(document)]
+        middle = all_ids[1:-1]
+        indexed = {chunk.chunk_id for chunk in index.chunks if chunk.doc_id == "KB-901"}
+    
+        assert middle, "测试前提：至少要有三块"
+>       assert all(chunk_id in indexed for chunk_id in middle), (
+            "中段切块丢失：%s" % [c for c in middle if c not in indexed]
+        )
+E       AssertionError: 中段切块丢失：['KB-901#2', 'KB-901#3', 'KB-901#4']
+E       assert False
+E        +  where False = all(<generator object test_middle_chunk_is_present.<locals>.<genexpr> at 0x000002D9C7D3DA40>)
+
+tests\test_index_chunks.py:131: AssertionError
+___________________ test_each_document_keeps_all_its_chunks ___________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_each_document_keeps_all_i0')
+
+    def test_each_document_keeps_all_its_chunks(tmp_path):
+        """逐篇核对：没有哪一篇被别的文档挤掉切块。"""
+        _, index, documents = build(tmp_path)
+        for document in documents:
+            expected = len(chunk_document(document))
+            actual = sum(1 for chunk in index.chunks if chunk.doc_id == document.doc_id)
+>           assert actual == expected, "%s 期望 %d 块，索引里只有 %d 块" % (
+                document.doc_id,
+                expected,
+                actual,
+            )
+E           AssertionError: KB-901 期望 5 块，索引里只有 1 块
+E           assert 1 == 5
+
+tests\test_index_chunks.py:153: AssertionError
+________________ test_chunk_ids_are_contiguous_within_document ________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_chunk_ids_are_contiguous_0')
+
+    def test_chunk_ids_are_contiguous_within_document(tmp_path):
+        """文档内编号必须 1..N 连续；只剩一个 `#5` 就说明前四块被吞了。"""
+        _, index, documents = build(tmp_path)
+        for document in documents:
+            numbers = [
+                int(chunk.chunk_id.split("#")[1])
+                for chunk in index.chunks
+                if chunk.doc_id == document.doc_id
+            ]
+>           assert numbers == list(range(1, len(numbers) + 1)), (
+                "%s 的编号是 %s，不连续" % (document.doc_id, numbers)
+            )
+E           AssertionError: KB-901 的编号是 [5]，不连续
+E           assert [5] == [1]
+E             
+E             At index 0 diff: 5 != 1
+E             Use -v to get more diff
+
+tests\test_index_chunks.py:182: AssertionError
+________________ test_index_chunk_count_matches_chunker_output ________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_index_chunk_count_matches0')
+
+    def test_index_chunk_count_matches_chunker_output(tmp_path):
+        """索引片段数必须等于切块函数的真实输出，差值就是被吞掉的内容。"""
+        _, index, documents = build(tmp_path)
+        expected = len(chunk_documents(documents))
+    
+>       assert len(index.chunks) == expected, "索引 %d 块，切块输出 %d 块，丢了 %d 块" % (
+            len(index.chunks),
+            expected,
+            expected - len(index.chunks),
+        )
+E       AssertionError: 索引 2 块，切块输出 8 块，丢了 6 块
+E       assert 2 == 8
+E        +  where 2 = len([Chunk(doc_id='KB-901', chunk_id='KB-901#5', text='差旅报销制度 > 差旅报销制度 > 四、附则\n四、附则\n本制度由财务部负责解释。', source_text='四、附则\n本制度...1. 超标部分由个人承担。', source_text='二、超标处理\n1. 超标部分由个人承担。', heading='差旅住宿标准 > 差旅住宿标准 > 二、超标处理', kind='text', table_header=[])])
+E        +    where [Chunk(doc_id='KB-901', chunk_id='KB-901#5', text='差旅报销制度 > 差旅报销制度 > 四、附则\n四、附则\n本制度由财务部负责解释。', source_text='四、附则\n本制度...1. 超标部分由个人承担。', source_text='二、超标处理\n1. 超标部分由个人承担。', heading='差旅住宿标准 > 差旅住宿标准 > 二、超标处理', kind='text', table_header=[])] = <kbqa.index.BM25Index object at 0x000002D9C7C8E030>.chunks
+
+tests\test_index_chunks.py:195: AssertionError
+__________________ test_index_is_not_one_chunk_per_document ___________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_index_is_not_one_chunk_pe0')
+
+    def test_index_is_not_one_chunk_per_document(tmp_path):
+        """片段数不该等于文档数——相等就意味着每篇只留了一块。"""
+        _, index, documents = build(tmp_path)
+    
+>       assert len(index.chunks) > len(documents), (
+            "片段数 %d 等于文档数 %d，切块被压平了" % (len(index.chunks), len(documents))
+        )
+E       AssertionError: 片段数 2 等于文档数 2，切块被压平了
+E       assert 2 > 2
+E        +  where 2 = len([Chunk(doc_id='KB-901', chunk_id='KB-901#5', text='差旅报销制度 > 差旅报销制度 > 四、附则\n四、附则\n本制度由财务部负责解释。', source_text='四、附则\n本制度...1. 超标部分由个人承担。', source_text='二、超标处理\n1. 超标部分由个人承担。', heading='差旅住宿标准 > 差旅住宿标准 > 二、超标处理', kind='text', table_header=[])])
+E        +    where [Chunk(doc_id='KB-901', chunk_id='KB-901#5', text='差旅报销制度 > 差旅报销制度 > 四、附则\n四、附则\n本制度由财务部负责解释。', source_text='四、附则\n本制度...1. 超标部分由个人承担。', source_text='二、超标处理\n1. 超标部分由个人承担。', heading='差旅住宿标准 > 差旅住宿标准 > 二、超标处理', kind='text', table_header=[])] = <kbqa.index.BM25Index object at 0x000002D9C7C8EED0>.chunks
+E        +  and   2 = len([Document(doc_id='KB-901', title='差旅报销制度', text='# 差旅报销制度\r\n\r\n制定部门：财务部\r\n\r\n## 一、总则\r\n\r\n1. 本制度适用于全体正式员工与实习生。\r... status='现行', effective_from=None, superseded_by=None, stores=[], stores_explicit=False, updated_at=None, warnings=[])])
+
+tests\test_index_chunks.py:206: AssertionError
+__________________ test_middle_chunk_content_is_retrievable ___________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_middle_chunk_content_is_r0')
+
+    def test_middle_chunk_content_is_retrievable(tmp_path):
+        """中段独有的 ASCII 标记必须能被检索到。
+    
+        查询词只用 ASCII，所以这条断言只受切块影响：分词还没修也能通过。
+        """
+        _, index, _ = build(tmp_path)
+        result = Retriever(index, date(2026, 9, 1)).search("MIDDLEMARK7788", top_k=3)
+    
+        hits = [hit for hit in result.ranked if hit.doc_id == "KB-901"]
+>       assert hits, "KB-901 一条真正命中的片段都没有"
+E       AssertionError: KB-901 一条真正命中的片段都没有
+E       assert []
+
+tests\test_index_chunks.py:223: AssertionError
+_______________ test_retrieval_returns_real_scores_not_padding ________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_retrieval_returns_real_sc0')
+
+    def test_retrieval_returns_real_scores_not_padding(tmp_path):
+        """命中必须是真的，不能靠补齐凑数（补齐的分数恒为 0）。"""
+        _, index, _ = build(tmp_path)
+        result = Retriever(index, date(2026, 9, 1)).search("MIDDLEMARK7788", top_k=3)
+    
+>       assert result.ranked, "没有任何真正命中的片段，结果全靠补齐"
+E       AssertionError: 没有任何真正命中的片段，结果全靠补齐
+E       assert []
+E        +  where [] = SearchResult(hits=[Hit(doc_id='KB-901', chunk_id='KB-901#5', score=0.0, text='差旅报销制度 > 差旅报销制度 > 四、附则\n四、附则\n本制度由财务部负责解...ructions=[], padded=True)], query='MIDDLEMARK7788', terms=['middlemark7788'], expansions=[], filtered=[], coverage=0.0).ranked
+
+tests\test_index_chunks.py:234: AssertionError
+___________________ test_cache_roundtrip_keeps_every_chunk ____________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_cache_roundtrip_keeps_eve0')
+
+    def test_cache_roundtrip_keeps_every_chunk(tmp_path):
+        """落盘再读回来，切块一个都不能少。"""
+        kb, index, documents = build(tmp_path)
+        expected = [chunk.chunk_id for chunk in chunk_documents(documents)]
+    
+>       assert [chunk.chunk_id for chunk in index.chunks] == expected
+E       AssertionError: assert ['KB-901#5', 'KB-902#3'] == ['KB-901#1', ...B-902#1', ...]
+E         
+E         At index 0 diff: 'KB-901#5' != 'KB-901#1'
+E         Right contains 6 more items, first extra item: 'KB-901#3'
+E         Use -v to get more diff
+
+tests\test_index_chunks.py:246: AssertionError
+__________________ test_cache_roundtrip_keeps_search_scores ___________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-chunk-now/test_cache_roundtrip_keeps_sea0')
+
+    def test_cache_roundtrip_keeps_search_scores(tmp_path):
+        """重载前后同一次查询的分数必须一致，否则缓存不可信。"""
+        kb, index, _ = build(tmp_path)
+        before = Retriever(index, date(2026, 9, 1)).search("MIDDLEMARK7788", top_k=3)
+    
+>       assert before.ranked, "重载前就没命中，后面的对比没有意义"
+E       AssertionError: 重载前就没命中，后面的对比没有意义
+E       assert []
+E        +  where [] = SearchResult(hits=[Hit(doc_id='KB-901', chunk_id='KB-901#5', score=0.0, text='差旅报销制度 > 差旅报销制度 > 四、附则\n四、附则\n本制度由财务部负责解...ructions=[], padded=True)], query='MIDDLEMARK7788', terms=['middlemark7788'], expansions=[], filtered=[], coverage=0.0).ranked
+
+tests\test_index_chunks.py:262: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_index_chunks.py::test_every_chunk_of_a_document_is_indexed
+FAILED tests/test_index_chunks.py::test_surviving_chunk_is_not_only_the_last_one
+FAILED tests/test_index_chunks.py::test_middle_chunk_is_present - AssertionEr...
+FAILED tests/test_index_chunks.py::test_each_document_keeps_all_its_chunks - ...
+FAILED tests/test_index_chunks.py::test_chunk_ids_are_contiguous_within_document
+FAILED tests/test_index_chunks.py::test_index_chunk_count_matches_chunker_output
+FAILED tests/test_index_chunks.py::test_index_is_not_one_chunk_per_document
+FAILED tests/test_index_chunks.py::test_middle_chunk_content_is_retrievable
+FAILED tests/test_index_chunks.py::test_retrieval_returns_real_scores_not_padding
+FAILED tests/test_index_chunks.py::test_cache_roundtrip_keeps_every_chunk - A...
+FAILED tests/test_index_chunks.py::test_cache_roundtrip_keeps_search_scores
+11 failed, 2 passed in 0.39s

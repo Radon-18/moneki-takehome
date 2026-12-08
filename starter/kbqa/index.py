@@ -15,7 +15,7 @@ from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
 from .loader import Document, load_knowledge_base
 from .tokenizer import TOKENIZER_VERSION, tokenize
 
-INDEX_VERSION = "bm25-3"
+INDEX_VERSION = "bm25-4"
 K1 = 1.5
 B = 0.75
 
@@ -184,7 +184,11 @@ class BM25Index:
 
 def build_index(kb_dir: Path) -> BM25Index:
     documents, warnings = load_knowledge_base(kb_dir)
-    chunks = list({chunk.doc_id: chunk for chunk in chunk_documents(documents)}.values())
+    # 每篇文档的所有片段都要进索引。早先这里用 {chunk.doc_id: chunk} 去过重，
+    # 结果每篇只剩最后一块（#N 最大者），81% 的片段、82% 的正文被挡在索引外。
+    # 「一篇文档在 top-k 里只占一格」是检索层 `MAX_CHUNKS_PER_DOC` 的职责，
+    # 不该在建索引时删内容。
+    chunks = chunk_documents(documents)
     docs_meta = {document.doc_id: document.meta() for document in documents}
     aliases = build_alias_table(documents)
     texts = {document.doc_id: document.text for document in documents}
