@@ -1,0 +1,24 @@
+.F                                                                       [100%]
+================================== FAILURES ===================================
+_____________ test_retriever_search_is_real_after_client_teardown _____________
+
+    def test_retriever_search_is_real_after_client_teardown():
+        """桩必须随夹具一起消失，否则后续测试测的是假实现。"""
+>       assert Retriever.search is _ORIGINAL, (
+            "`client` 夹具把 Retriever.search 换掉了却没还原："
+            "此后任何检索测试都在测桩实现"
+        )
+E       AssertionError: `client` 夹具把 Retriever.search 换掉了却没还原：此后任何检索测试都在测桩实现
+E       assert <function client.<locals>.fake_search at 0x000002AC765460C0> is _ORIGINAL
+E        +  where <function client.<locals>.fake_search at 0x000002AC765460C0> = Retriever.search
+
+tests\test_fixture_isolation.py:28: AssertionError
+============================== warnings summary ===============================
+tests/test_fixture_isolation.py::test_api_call_uses_stubbed_retriever
+  D:\workbuddy项目\2026-12-07-12-09-35\moneki-takehome\starter\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_fixture_isolation.py::test_retriever_search_is_real_after_client_teardown
+1 failed, 1 passed, 1 warning in 0.80s

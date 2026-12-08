@@ -22,24 +22,11 @@ from kbqa.chunker import chunk_documents
 from kbqa.docfacts import DocFacts
 from kbqa.index import load_index
 from kbqa.loader import load_knowledge_base
-from kbqa.retriever import Retriever
 from kbqa.tokenizer import content_tokens, tokenize
 
-#: conftest 里 session 级的 `client` 夹具会把 `Retriever.search` 整个替换成
-#: 固定返回（为了让 API 测试不依赖真实知识库）。那个替换是全局的、不还原，
-#: 于是任何走 search 的测试都会随用例顺序变成假实现。
-#: 模块导入发生在收集阶段、早于任何夹具执行，这里先抓一份真实现下来，
-#: 每次测试前装回去，保证本文件的检索断言测的是真代码。
-_REAL_SEARCH = Retriever.search
-
-
-@pytest.fixture(autouse=True)
-def real_retriever_search():
-    saved = Retriever.search
-    Retriever.search = _REAL_SEARCH
-    yield
-    Retriever.search = saved
-
+#: conftest 的 `client` 夹具会把 `Retriever.search` 换成桩实现，但那个替换
+#: 由 `monkeypatch` 负责还原，只在该测试内有效（见 tests/test_fixture_isolation.py）。
+#: 本文件的检索断言因此测的一直是真实现，不需要额外兜底。
 
 # ---------------------------------------------------------------- 临时小知识库
 

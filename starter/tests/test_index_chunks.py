@@ -28,19 +28,8 @@ from kbqa.index import load_index, save_index
 from kbqa.loader import load_knowledge_base
 from kbqa.retriever import Retriever
 
-#: 同 test_tokenizer_cjk.py：conftest 的 `client` 夹具会全局替换
-#: `Retriever.search` 且不还原，这里每次测试前装回真实现，
-#: 免得本文件的检索断言随用例顺序失灵。
-_REAL_SEARCH = Retriever.search
-
-
-@pytest.fixture(autouse=True)
-def real_retriever_search():
-    saved = Retriever.search
-    Retriever.search = _REAL_SEARCH
-    yield
-    Retriever.search = saved
-
+#: conftest 的 `client` 夹具只在该测试内把 `Retriever.search` 换成桩实现
+#: （`monkeypatch` 负责还原），本文件的检索断言测的是真实现。
 # 每篇都切成多块；中间那节藏一个纯 ASCII 标记，专供检索断言用。
 DOC_LONG = """# 差旅报销制度
 
