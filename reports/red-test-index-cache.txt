@@ -1,0 +1,151 @@
+FFF..FFF                                                                 [100%]
+================================== FAILURES ===================================
+____________________ test_key_changes_when_document_added _____________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_key_changes_when_document0')
+
+    def test_key_changes_when_document_added(tmp_path: Path) -> None:
+        kb = make_kb(tmp_path, {"KB-901_退款政策.md": DOC_REFUND})
+        before = content_key(kb)
+        (kb / "KB-902_排班规则.md").write_text(DOC_SHIFT, encoding="utf-8")
+>       assert content_key(kb) != before
+E       AssertionError: assert '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' != '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21'
+E        +  where '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' = content_key(WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_key_changes_when_document0/knowledge_base'))
+
+tests\test_index_cache.py:49: AssertionError
+___________________ test_key_changes_when_document_removed ____________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_key_changes_when_document1')
+
+    def test_key_changes_when_document_removed(tmp_path: Path) -> None:
+        kb = make_kb(
+            tmp_path,
+            {"KB-901_退款政策.md": DOC_REFUND, "KB-902_排班规则.md": DOC_SHIFT},
+        )
+        before = content_key(kb)
+        (kb / "KB-902_排班规则.md").unlink()
+>       assert content_key(kb) != before
+E       AssertionError: assert '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' != '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21'
+E        +  where '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' = content_key(WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_key_changes_when_document1/knowledge_base'))
+
+tests\test_index_cache.py:59: AssertionError
+____________ test_key_changes_when_content_edited_without_renaming ____________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_key_changes_when_content_0')
+
+    def test_key_changes_when_content_edited_without_renaming(tmp_path: Path) -> None:
+        """文件数量不变、文件名不变，只改正文，键也必须变。"""
+        kb = make_kb(
+            tmp_path,
+            {"KB-901_退款政策.md": DOC_REFUND, "KB-902_排班规则.md": DOC_SHIFT},
+        )
+        before = content_key(kb)
+        (kb / "KB-901_退款政策.md").write_text(
+            DOC_REFUND.replace("24 小时", "48 小时"), encoding="utf-8"
+        )
+>       assert content_key(kb) != before
+E       AssertionError: assert '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' != '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21'
+E        +  where '8651fac326e24579cc7211a1dba52144e93a5947868c193e0c8391dd25a0ca21' = content_key(WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_key_changes_when_content_0/knowledge_base'))
+
+tests\test_index_cache.py:72: AssertionError
+_________ test_load_index_does_not_reuse_stale_cache_after_kb_changes _________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_load_index_does_not_reuse0')
+
+    def test_load_index_does_not_reuse_stale_cache_after_kb_changes(tmp_path: Path) -> None:
+        kb = make_kb(tmp_path, {"KB-901_退款政策.md": DOC_REFUND})
+        cache = tmp_path / ".cache" / "index.json"
+    
+        first = load_index(kb, cache)
+        assert "KB-901" in first.docs_meta
+        assert "KB-903" not in first.docs_meta
+    
+        (kb / "KB-903_投诉处理.md").write_text(DOC_COMPLAINT, encoding="utf-8")
+    
+        second = load_index(kb, cache)
+>       assert "KB-903" in second.docs_meta, "知识库新增了文档，索引却还在用旧缓存"
+E       AssertionError: 知识库新增了文档，索引却还在用旧缓存
+E       assert 'KB-903' in {'KB-901': {'doc_id': 'KB-901', 'title': 'KB-901', 'type': '政策', 'status': '现行', ...}}
+E        +  where {'KB-901': {'doc_id': 'KB-901', 'title': 'KB-901', 'type': '政策', 'status': '现行', ...}} = <kbqa.index.BM25Index object at 0x000001DAB14AC2F0>.docs_meta
+
+tests\test_index_cache.py:98: AssertionError
+____________________ test_load_index_picks_up_edited_text _____________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_load_index_picks_up_edite0')
+
+    def test_load_index_picks_up_edited_text(tmp_path: Path) -> None:
+        """同一篇文档改了字，缓存里的旧正文不能被继续当作事实依据。"""
+        kb = make_kb(tmp_path, {"KB-901_退款政策.md": DOC_REFUND})
+        cache = tmp_path / ".cache" / "index.json"
+        load_index(kb, cache)
+    
+        (kb / "KB-901_退款政策.md").write_text(
+            DOC_REFUND.replace("24 小时", "72 小时"), encoding="utf-8"
+        )
+    
+        again = load_index(kb, cache)
+>       assert "72 小时" in again.texts["KB-901"]
+E       AssertionError: assert '72 小时' in 'KB-901\r\n\r\n# 退款政策\r\n\r\n外卖订单在送达后 24 小时内可以申请退款，超过时限不再受理。\r'
+
+tests\test_index_cache.py:113: AssertionError
+__________________ test_rebuild_command_forces_full_rebuild ___________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-2/test_rebuild_command_forces_fu0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001DAB14ADE20>
+
+    def test_rebuild_command_forces_full_rebuild(tmp_path: Path, monkeypatch) -> None:
+        """`python -m kbqa.rebuild` 的名字承诺了重建，就必须显式忽略缓存。"""
+        from kbqa import rebuild as rebuild_module
+    
+        kb = make_kb(tmp_path, {"KB-901_退款政策.md": DOC_REFUND})
+        seen: dict[str, bool] = {}
+    
+        class FakeIndex:
+            docs_meta: dict = {}
+            chunks: list = []
+            key = "0" * 64
+            warnings: list = []
+    
+        class FakeReport:
+            def as_dict(self) -> dict:
+                return {}
+    
+        def fake_load_index(kb_dir, path, rebuild: bool = False):
+            seen["rebuild"] = rebuild
+            return FakeIndex()
+    
+        settings = SimpleNamespace(
+            data_dir=tmp_path / "data",
+            kb_dir=kb,
+            source_db=tmp_path / "data" / "pos.db",
+            clean_db=tmp_path / "var" / "clean.db",
+            index_path=tmp_path / ".cache" / "index.json",
+        )
+        monkeypatch.setattr(rebuild_module, "load_settings", lambda: settings)
+        monkeypatch.setattr(
+            rebuild_module, "build_clean_db", lambda source, target: FakeReport()
+        )
+        monkeypatch.setattr(rebuild_module, "load_index", fake_load_index)
+    
+        assert rebuild_module.main() == 0
+>       assert seen.get("rebuild") is True, "rebuild 命令没有要求忽略缓存"
+E       AssertionError: rebuild 命令没有要求忽略缓存
+E       assert False is True
+E        +  where False = <built-in method get of dict object at 0x000001DAB27C0140>('rebuild')
+E        +    where <built-in method get of dict object at 0x000001DAB27C0140> = {'rebuild': False}.get
+
+tests\test_index_cache.py:152: AssertionError
+---------------------------- Captured stdout call -----------------------------
+数据目录：C:\Users\k\AppData\Local\Temp\pytest-of-k\pytest-2\test_rebuild_command_forces_fu0\data
+知识库目录：C:\Users\k\AppData\Local\Temp\pytest-of-k\pytest-2\test_rebuild_command_forces_fu0\knowledge_base
+清洗完成：{}
+索引完成：0 篇文档，0 个片段，缓存键 000000000000
+产物：C:\Users\k\AppData\Local\Temp\pytest-of-k\pytest-2\test_rebuild_command_forces_fu0\var\clean.db、C:\Users\k\AppData\Local\Temp\pytest-of-k\pytest-2\test_rebuild_command_forces_fu0\.cache\index.json（0.0 秒）
+=========================== short test summary info ===========================
+FAILED tests/test_index_cache.py::test_key_changes_when_document_added - Asse...
+FAILED tests/test_index_cache.py::test_key_changes_when_document_removed - As...
+FAILED tests/test_index_cache.py::test_key_changes_when_content_edited_without_renaming
+FAILED tests/test_index_cache.py::test_load_index_does_not_reuse_stale_cache_after_kb_changes
+FAILED tests/test_index_cache.py::test_load_index_picks_up_edited_text - Asse...
+FAILED tests/test_index_cache.py::test_rebuild_command_forces_full_rebuild - ...
+6 failed, 2 passed in 0.16s

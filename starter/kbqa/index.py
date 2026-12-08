@@ -20,10 +20,36 @@ K1 = 1.5
 B = 0.75
 
 
+def _content_files(kb_dir: Path) -> list[Path]:
+    """按相对路径的固定顺序列出参与指纹的文件。
+
+    跳过隐藏文件，跟 loader 的扫描口径保持一致；用相对路径排序，
+    同一个知识库换个目录存放，键不会跟着变。
+    """
+    if not kb_dir.is_dir():
+        return []
+    files = [
+        path
+        for path in kb_dir.rglob("*")
+        if path.is_file() and not path.name.startswith(".")
+    ]
+    return sorted(files, key=lambda path: path.relative_to(kb_dir).as_posix())
+
+
 def content_key(kb_dir: Path) -> str:
-    """缓存键：三个版本号拼起来哈希一下。改了切块或分词，键就变，缓存自动失效。"""
+    """缓存键：算法版本号 + 知识库里每个文件的相对路径与内容指纹。
+
+    新增、删除、改名、改内容都会让键变，缓存自动失效；
+    只改算法版本（切块、分词）也会变。这里对所有文件取指纹而不是
+    只算 loader 当前支持的格式，是为了让“知识库换了东西”这条判断
+    永远成立——多算几个文件只是慢一点点，漏算会让缓存继续骗人。
+    """
     digest = hashlib.sha256()
     digest.update(("%s|%s|%s\n" % (INDEX_VERSION, CHUNKER_VERSION, TOKENIZER_VERSION)).encode())
+    for path in _content_files(kb_dir):
+        digest.update(path.relative_to(kb_dir).as_posix().encode("utf-8"))
+        digest.update(b"\x00")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
 
 
