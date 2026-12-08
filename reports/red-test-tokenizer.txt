@@ -1,0 +1,205 @@
+FF..F.F....F.....FF.F.F.FF...                                            [100%]
+================================== FAILURES ===================================
+______________ test_chinese_sentence_splits_into_multiple_terms _______________
+
+    def test_chinese_sentence_splits_into_multiple_terms():
+        """中文句子必须切成多个词，而不是整句一个词。"""
+        terms = tokenize("净营业额怎么算")
+    
+>       assert len(terms) > 1, "中文句子只切出 %d 个词：%s（还在按空白切）" % (len(terms), terms)
+E       AssertionError: 中文句子只切出 1 个词：['净营业额怎么算']（还在按空白切）
+E       assert 1 > 1
+E        +  where 1 = len(['净营业额怎么算'])
+
+tests\test_tokenizer_cjk.py:133: AssertionError
+_________________ test_chinese_terms_are_not_whole_sentences __________________
+
+    def test_chinese_terms_are_not_whole_sentences():
+        """每个中文词的长度都要小于整句，否则等于没切。"""
+        sentence = "外卖订单多久内可以申请退款"
+        terms = tokenize(sentence)
+    
+        assert terms, "中文问句切不出任何词"
+>       assert all(len(term) < len(sentence) for term in terms), (
+            "切出了与整句等长的词：%s" % [t for t in terms if len(t) == len(sentence)]
+        )
+E       AssertionError: 切出了与整句等长的词：['外卖订单多久内可以申请退款']
+E       assert False
+E        +  where False = all(<generator object test_chinese_terms_are_not_whole_sentences.<locals>.<genexpr> at 0x000001F3275FF140>)
+
+tests\test_tokenizer_cjk.py:143: AssertionError
+___________________ test_mixed_chinese_and_latin_kept_apart ___________________
+
+    def test_mixed_chinese_and_latin_kept_apart():
+        """中英混排要各自成词，英文不能被中文粘连。"""
+        terms = tokenize("牛肉poke 含哪些过敏原")
+    
+>       assert "poke" in terms, "英文词 beef/poke 这类没有单独成词：%s" % terms
+E       AssertionError: 英文词 beef/poke 这类没有单独成词：['牛肉poke', '含哪些过敏原']
+E       assert 'poke' in ['牛肉poke', '含哪些过敏原']
+
+tests\test_tokenizer_cjk.py:169: AssertionError
+___________________ test_fullwidth_cjk_punctuation_removed ____________________
+
+    def test_fullwidth_cjk_punctuation_removed():
+        """全角标点属于噪声，不能混进词里。"""
+>       assert tokenize("，退款。") == tokenize("退款")
+E       AssertionError: assert [',退款。'] == ['退款']
+E         
+E         At index 0 diff: ',退款。' != '退款'
+E         Use -v to get more diff
+
+tests\test_tokenizer_cjk.py:185: AssertionError
+__________ test_latin_digits_and_codes_not_split[HU-8842-expected4] ___________
+
+text = 'HU-8842', expected = ['hu', '8842']
+
+    @pytest.mark.parametrize(
+        "text,expected",
+        [
+            ("S04", ["s04"]),
+            ("s04", ["s04"]),
+            ("618", ["618"]),
+            ("500", ["500"]),
+            ("HU-8842", ["hu", "8842"]),
+            ("miso ramen", ["miso", "ramen"]),
+        ],
+    )
+    def test_latin_digits_and_codes_not_split(text, expected):
+        """英文词、数字、门店编号必须整体保留——拆开就再也匹配不上。"""
+>       assert tokenize(text) == expected
+E       AssertionError: assert ['hu-8842'] == ['hu', '8842']
+E         
+E         At index 0 diff: 'hu-8842' != 'hu'
+E         Right contains one more item: '8842'
+E         Use -v to get more diff
+
+tests\test_tokenizer_cjk.py:204: AssertionError
+_ test_punctuation_and_blank_produce_no_terms[\uff0c\u3002\uff01\uff1f\uff1b\uff1a] _
+
+text = '，。！？；：'
+
+    @pytest.mark.parametrize("text", ["", "   ", "\n\t ", "，。！？；：", "—— ……”"])
+    def test_punctuation_and_blank_produce_no_terms(text):
+        """纯标点或空白必须切出空列表，不能产出一个标点词。"""
+>       assert tokenize(text) == []
+E       AssertionError: assert [',。!?;:'] == []
+E         
+E         Left contains one more item: ',。!?;:'
+E         Use -v to get more diff
+
+tests\test_tokenizer_cjk.py:222: AssertionError
+_ test_punctuation_and_blank_produce_no_terms[\u2014\u2014 \u2026\u2026\u201d] _
+
+text = '—— ……”'
+
+    @pytest.mark.parametrize("text", ["", "   ", "\n\t ", "，。！？；：", "—— ……”"])
+    def test_punctuation_and_blank_produce_no_terms(text):
+        """纯标点或空白必须切出空列表，不能产出一个标点词。"""
+>       assert tokenize(text) == []
+E       AssertionError: assert ['——', '......”'] == []
+E         
+E         Left contains 2 more items, first extra item: '——'
+E         Use -v to get more diff
+
+tests\test_tokenizer_cjk.py:222: AssertionError
+__________________ test_query_terms_appear_in_document_terms __________________
+
+    def test_query_terms_appear_in_document_terms():
+        """查询词的切分结果必须与文档一致，否则索引里永远找不到。"""
+        document = "外卖订单在订单送达后 24 小时内可以申请退款。"
+        document_terms = set(tokenize(document))
+    
+        for term in tokenize("外卖订单"):
+>           assert term in document_terms, (
+                "查询词 %r 在文档词表里不存在，两边的分词口径不一致" % term
+            )
+E           AssertionError: 查询词 '外卖订单' 在文档词表里不存在，两边的分词口径不一致
+E           assert '外卖订单' in {'24', '外卖订单在订单送达后', '小时内可以申请退款。'}
+
+tests\test_tokenizer_cjk.py:238: AssertionError
+_____________ test_real_bm25_gives_positive_score_and_ranks_gold ______________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-tok-red/test_real_bm25_gives_positive_0')
+
+    def test_real_bm25_gives_positive_score_and_ranks_gold(tmp_path):
+        """纯中文问句在小知识库上必须打出正分，并把正确文档排在第一。
+    
+        用单块文档（`write_flat_kb`），把 Bug #7 的切块压平挡在外面：
+        否则标准答案所在的中段根本不进索引，这条会因切块问题而红，
+        两个缺陷就分不开了。
+        """
+        from datetime import date
+    
+        from kbqa.retriever import Retriever
+    
+        kb = write_flat_kb(tmp_path)
+        index = load_index(kb, tmp_path / "index.json", rebuild=True)
+        result = Retriever(index, date(2026, 9, 1)).search("外卖订单多久内可以申请退款", top_k=3)
+    
+        ranked = result.ranked
+>       assert ranked, "一条真正命中的片段都没有（分数全为 0，全靠补齐）"
+E       AssertionError: 一条真正命中的片段都没有（分数全为 0，全靠补齐）
+E       assert []
+
+tests\test_tokenizer_cjk.py:267: AssertionError
+_________________ test_coverage_uses_same_tokenizer_as_index __________________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-tok-red/test_coverage_uses_same_tokeni0')
+
+    def test_coverage_uses_same_tokenizer_as_index(tmp_path):
+        """覆盖率必须建立在同一套分词上，否则算出来的覆盖率恒为 0。
+    
+        定位片段时刻意挑一句「附则」里的原文——那是文档最后一块，无论如何
+        都在索引里。不用中段独有内容做锚点，否则这条断言会被 Bug #7 的
+        切块压平拖下水，两个缺陷的修复就没法分开验证了。
+        """
+        kb = write_temp_kb(tmp_path)
+        index = load_index(kb, tmp_path / "index.json", rebuild=True)
+    
+        position = next(
+            i for i, chunk in enumerate(index.chunks) if "由财务部负责解释" in chunk.text
+        )
+        matched = index.coverage(content_tokens("财务部负责解释"), position)
+        unrelated = index.coverage(content_tokens("天气心情食堂"), position)
+    
+>       assert matched > 0.0, "与片段高度重合的问句覆盖率是 0，分词口径没对齐"
+E       AssertionError: 与片段高度重合的问句覆盖率是 0，分词口径没对齐
+E       assert 0.0 > 0.0
+
+tests\test_tokenizer_cjk.py:307: AssertionError
+______________ test_vocab_coverage_separates_known_from_unknown _______________
+
+tmp_path = WindowsPath('D:/workbuddy项目/2026-12-07-12-09-35/moneki-takehome/starter/var/pytest-tmp-tok-red/test_vocab_coverage_separates_0')
+
+    def test_vocab_coverage_separates_known_from_unknown(tmp_path):
+        """词表覆盖率要能分开「知识库里有的词」和「一个都没有的词」。
+    
+        同样用单块文档：`vocab_coverage` 数的是词在索引里的文档频次，
+        若文档被切成多块而中段又被压平，真实词会凭空消失、覆盖率假性偏低。
+        """
+        kb = write_flat_kb(tmp_path)
+        index = load_index(kb, tmp_path / "index.json", rebuild=True)
+        facts = DocFacts(index)
+    
+        known = facts.vocab_coverage("外卖订单多久内可以申请退款")
+        unknown = facts.vocab_coverage("年终奖什么时候发放")
+    
+>       assert known > 0.5, "真实问句的词表覆盖率只有 %.2f，拒答硬门限会把它误杀" % known
+E       AssertionError: 真实问句的词表覆盖率只有 0.00，拒答硬门限会把它误杀
+E       assert 0.0 > 0.5
+
+tests\test_tokenizer_cjk.py:324: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_tokenizer_cjk.py::test_chinese_sentence_splits_into_multiple_terms
+FAILED tests/test_tokenizer_cjk.py::test_chinese_terms_are_not_whole_sentences
+FAILED tests/test_tokenizer_cjk.py::test_mixed_chinese_and_latin_kept_apart
+FAILED tests/test_tokenizer_cjk.py::test_fullwidth_cjk_punctuation_removed - ...
+FAILED tests/test_tokenizer_cjk.py::test_latin_digits_and_codes_not_split[HU-8842-expected4]
+FAILED tests/test_tokenizer_cjk.py::test_punctuation_and_blank_produce_no_terms[\uff0c\u3002\uff01\uff1f\uff1b\uff1a]
+FAILED tests/test_tokenizer_cjk.py::test_punctuation_and_blank_produce_no_terms[\u2014\u2014 \u2026\u2026\u201d]
+FAILED tests/test_tokenizer_cjk.py::test_query_terms_appear_in_document_terms
+FAILED tests/test_tokenizer_cjk.py::test_real_bm25_gives_positive_score_and_ranks_gold
+FAILED tests/test_tokenizer_cjk.py::test_coverage_uses_same_tokenizer_as_index
+FAILED tests/test_tokenizer_cjk.py::test_vocab_coverage_separates_known_from_unknown
+11 failed, 18 passed in 0.26s
