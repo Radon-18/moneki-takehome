@@ -67,7 +67,10 @@ class Service:
         return {
             "status": "ok",
             "llm_mode": self.settings.llm_mode,
-            "kb_docs": sum(1 for path in self.settings.kb_dir.rglob("*") if path.is_file()),
+            # 契约 §1：报的是「实际进入索引的文档数」，不是目录里的文件数。
+            # 直接读索引而不是重扫目录：服务回答问题时用的就是这份索引，
+            # 报它才和真正的检索范围一致；索引若过期，也该如实暴露出来。
+            "kb_docs": len(self.index.docs_meta),
             "kb_chunks": len(self.index.chunks),
             "valid_sales_rows": self.tools.valid_sales_rows(),
             "today": self.settings.today.isoformat(),

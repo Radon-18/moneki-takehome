@@ -1,0 +1,60 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+____________ test_health_reports_indexed_docs_not_directory_files _____________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-9/test_health_reports_indexed_do0')
+
+    def test_health_reports_indexed_docs_not_directory_files(tmp_path) -> None:
+        """目录里 10 个文件，索引里只有 3 篇文档，kb_docs 必须是 3。"""
+        kb = tmp_path / "knowledge_base"
+        kb.mkdir()
+        for number in range(10):
+            (kb / ("附件_%02d.md" % number)).write_text("说明文件", encoding="utf-8")
+    
+        payload = Service.health(make_service_view(kb, ["KB-901", "KB-902", "KB-903"]))
+    
+>       assert payload["kb_docs"] == 3
+E       assert 10 == 3
+
+tests\test_health_counts.py:44: AssertionError
+__________________ test_health_counts_match_loaded_documents __________________
+
+tmp_path = WindowsPath('C:/Users/k/AppData/Local/Temp/pytest-of-k/pytest-9/test_health_counts_match_loade0')
+
+    def test_health_counts_match_loaded_documents(tmp_path) -> None:
+        """用真实 loader 造知识库，kb_docs 必须等于加载出来的文档数。"""
+        kb = tmp_path / "knowledge_base"
+        (kb / "policies").mkdir(parents=True)
+        (kb / "policies" / "KB-901_退款政策.md").write_text(
+            "KB-901\n\n# 退款政策\n\n外卖订单 24 小时内可退。\n", encoding="utf-8"
+        )
+        (kb / "KB-902_营业时间.txt").write_text(
+            "KB-902\n\n# 营业时间\n\n自 2026-08-15 起调整。\n", encoding="utf-8"
+        )
+        (kb / "KB-903_常见问题FAQ.html").write_text(
+            "<html><head><title>FAQ</title></head><body><p>怎么开发票</p></body></html>",
+            encoding="utf-8",
+        )
+        # 三个干扰文件：README 没有编号，docx 后缀不支持，隐藏文件不算
+        (kb / "README.md").write_text("# 说明\n\n不是业务文档。\n", encoding="utf-8")
+        (kb / "KB-904_旧表格.docx").write_bytes(b"PK\x03\x04binary")
+        (kb / ".DS_Store").write_bytes(b"\x00")
+    
+        documents, _ = load_knowledge_base(kb)
+        indexed = [doc.doc_id for doc in documents]
+        assert sorted(indexed) == ["KB-901", "KB-902", "KB-903"]
+    
+        directory_files = sum(1 for path in kb.rglob("*") if path.is_file())
+        assert directory_files == 6, "前提：目录里共有 6 个文件"
+    
+        payload = Service.health(make_service_view(kb, indexed))
+    
+>       assert payload["kb_docs"] == len(documents) == 3
+E       AssertionError: assert 6 == 3
+E        +  where 3 = len([Document(doc_id='KB-902', title='KB-902', text='KB-902\r\n\r\n# 营业时间\r\n\r\n自 2026-08-15 起调整。\r', path=WindowsPath('C... status='现行', effective_from=None, superseded_by=None, stores=[], stores_explicit=False, updated_at=None, warnings=[])])
+
+tests\test_health_counts.py:76: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_health_counts.py::test_health_reports_indexed_docs_not_directory_files
+FAILED tests/test_health_counts.py::test_health_counts_match_loaded_documents
+2 failed in 0.53s
