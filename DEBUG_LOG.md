@@ -34,7 +34,7 @@
 | **现象** | ① `python -m kbqa.rebuild` 只花 0.2 秒，输出「索引完成：25 篇文档，25 个片段」；② `/api/health` 返回 `kb_chunks=25`，而知识库目录里有 35 个带 KB 编号的文档；③ 公开评测 22 题只有 7 分，其中专题文档「检索不到」的题（R01/R08/R10/R11/R13）全为 0；④ 修改知识库任意文件后重跑 rebuild，缓存键与输出完全不变。 |
 | **假设** | **H1（排除）** 命令没跑对——路径写错、装错环境。→ 输出里的数据目录、知识库目录都指向真实仓库，清洗报告 `raw_rows=18506` 与基线一致，说明命令确实跑了。<br>**H2（排除）** 「缓存就是当前知识库的旧索引」，删掉 `.cache/index.json` 即可。→ 差集显示缓存里没有任何当前加载不到的文档，它是**更早的一份快照**（25 篇），删掉只能救这一次，换知识库立刻复发。<br>**H3（成立）** 缓存键不含知识库内容，旧缓存与当前内容算出同一个键，`load_index` 直接命中并返回。 |
 | **验证** | `仓库自带缓存的索引文档数: 25` / `当前 loader 能加载的文档数: 32` / `缓存里有、现在加载不到: []` / `现在能加载、缓存里没有: ['KB-011','KB-013','KB-025','KB-026','KB-027','KB-028','KB-029']` / `缓存 key = 8651fac326e2  当前 content_key = 8651fac326e2  相同? True`。另外把 `content_key()` 的 `kb_dir` 形参改成一个不存在的路径，返回值不变——形参完全没被使用。 |
-| **根因** | `starter/kbqa/index.py` 原 23-27 行 `content_key()` 只 `sha256` 三个版本号（`INDEX_VERSION|CHUNKER_VERSION|TOKENIZER_VERSION`），`kb_dir` 未被使用；`starter/kbqa/rebuild.py` 原 22 行 `load_index(settings.kb_dir, settings.index_path)` 未传 `rebuild`，默认 `False`，与「rebuild」这个名字矛盾。两者叠加：仓库里提交的旧缓存（`starter/.cache/index.json`，25 篇）永远命中，`build_index()` 那行代码在缓存命中的执行路径上不可达。 |
+| **根因** | `starter/kbqa/index.py` 原 23-27 行 `content_key()` 只 `sha256` 三个版本号（`INDEX_VERSION|CHUNKER_VERSION|TOKENIZER_VERSION`），`kb_dir` 未被使用；`starter/kbqa/rebuild.py` 原 22 行 `load_index(settings.kb_dir, settings.index_path)` 未传 `rebuild`，默认 `False`，与「rebuild」这个名字矛盾。两者叠加：缓存存在且版本号不变时，知识库内容变化不会使旧缓存失效，于是仓库里提交的旧缓存（`starter/.cache/index.json`，实测 25 篇）被持续命中，`build_index()` 那行代码在缓存命中的执行路径上不可达。 |
 | **修复** | commit `693a074`。① `content_key()` 改为：版本号 + 按相对路径固定顺序遍历每个非隐藏文件的「相对路径 + 内容 sha256」；② `rebuild.py` 显式传 `rebuild=True`。服务启动路径（`service.py:43` 的 `rebuild=not only_if_missing`）本来就正确，未改动。 |
 | **回归测试** | `starter/tests/test_index_cache.py`，全部在 `tmp_path` 临时目录造知识库，不读写真实 `knowledge_base/`。修复前 `6 failed, 2 passed`（原始输出 `reports/red-test-index-cache.txt`）：<br>· 红：`test_key_changes_when_document_added`<br>· 红：`test_key_changes_when_document_removed`<br>· 红：`test_key_changes_when_content_edited_without_renaming`<br>· 红：`test_load_index_does_not_reuse_stale_cache_after_kb_changes`<br>· 红：`test_load_index_picks_up_edited_text`<br>· 红：`test_rebuild_command_forces_full_rebuild`<br>· 绿（保护性约束，修复前就该绿）：`test_key_is_stable_when_nothing_changes`、`test_key_ignores_directory_location`<br>修复后 `8 passed`，全仓 `25 passed`。 |
 
@@ -189,11 +189,11 @@
 | 项 | 内容 |
 | --- | --- |
 | **现象** | 15 道检索题只得 5/15，且 `/api/retrieve` 返回的 `score` 全是 `0.0`，`doc_id` 顺序恒为 `KB-001, KB-003, KB-062, KB-020, KB-021`——正好是 `docs_meta` 的字典序前缀。同时 `/api/chat` 把知识库里确实有答案的问题（退款时限、员工折扣、净营业额口径）也全部拒答。 |
-| **假设** | **H1（排除）** 「分数为 0 是切块压平造成的」。→ 消融实验：切块保持压平（35 片段）只把分词换成汉字二元组，12 道有 `gold_all` 标注的题立刻从 0 命中升到 **10/12**；分数也从 0 变成 10 以上。说明压平影响的是「能检索到多少内容」，不是「是否打得分为正」。<br>**H2（排除）** 「BM25 公式或 IDF 写错」。→ 逐行核对 `idf()`：`log(1 + (N - df + 0.5) / (df + 0.5))`，`K1=1.5`、`B=0.75`，都是标准形式；`df == 0` 时返回 `0.0` 也是对的（语料里没出现的词不该贡献分数）。<br>**H3（成立）** `tokenize()` 只做 `normalise(text).split()`。中文没有空格，整句问句变成**一个** token，这个 token 在倒排表里的 `df` 恒为 0，于是 `idf=0`、`score_terms` 全部 `continue`，`scores` 为空 → 走补齐分支 → 分数一律 0、顺序退化为字典序。 |
+| **假设** | **H1（排除）** 「分数为 0 是切块压平造成的」。→ 消融实验：切块保持压平（35 片段）只把分词换成汉字二元组，12 道有 `gold_all` 标注的题立刻从 0 命中升到 **10/12**；分数也从 0 变成 10 以上。说明压平影响的是「能检索到多少内容」，不是「是否打得分为正」。<br>**H2（排除）** 「BM25 公式或 IDF 写错」。→ 逐行核对 `idf()`：`log(1 + (N - df + 0.5) / (df + 0.5))`，`K1=1.5`、`B=0.75`，都是标准形式；`df == 0` 时返回 `0.0` 也是对的（语料里没出现的词不该贡献分数）。<br>**H3（成立）** `tokenize()` 只做 `normalise(text).split()`。中文没有空格，整句问句变成**一个** token，这个 token 在倒排表里的 `df` 恒为 0，于是 `idf=0`、`score_terms` 全部 `continue`，`scores` 为空 → 走补齐分支 → 这部分题（实测 9 道）的检索分为 0：零匹配时 `scores` 为空，补齐项按 `score=0` 排序，顺序退化为字典序。 |
 | **验证** | 用真实索引逐题打印「切出几个词 / 命中几个词」：**9 道题一个词都没命中**（R01、R02、R04、R05、R06、R09、R11、R13、R15），剩下 6 道全靠问句里恰好带的英文词或数字（`super`、`618`、`500`、`s03`、`s04`、`s05`）蒙中一点分数，中文部分**一次都没有参与**。例如 R08「现在单笔充值 500 送多少」被切成 `['现在单笔充值', '500', '送多少']`，只有 `500`（df=1）能命中。<br>另有一条旁证：`docfacts.py:287` 的 `vocab_coverage` 注释写着「只看二元组与英文词，单个汉字在二元组索引里本来就不会出现」——**索引侧本来就是按二元组设计的**，分词实现和索引设计对不上，说明这段实现被换过。 |
 | **契约依据** | 契约 §4：`/api/retrieve` 只做检索，**按相关性从高到低排序**，恰好返回 `top_k` 条。当前实现把「补齐」当成了排序结果，第 4 条实际上没有满足——`results_shape`、`results_count` 过，是因为补齐逻辑恰好把条数凑够了，区分度全压在 `gold_all` 上。 |
 | **根因** | `starter/kbqa/tokenizer.py:20-22`：`return normalise(text).split()`。距离「按空白切」只适用于英文，中文必须按字或词切；而 `docfacts` 的覆盖率计算与 `retriever.SINGLE_CHAR_WEIGHT` 都是按「中文会被切成短词」写的。 |
-| **修复** | 见 Bug #6 的提交 `fix(tokenizer): 中文按二元组切词，英文数字保持完整`（本文件所在提交）。`tokenize()` 改为两段式切分：`[a-z0-9]+` 与 `[\u4e00-\u9fff]+` 分别成段；连续汉字长度 ≥ 2 时切成**重叠二元组**（`净营业额` → `净营/营业/业额`），长度为 1 时原样保留；连续字母数字整体保留（`s04`、`618`、`poke`）；标点、空白、符号不产生词。`TOKENIZER_VERSION` 由 `tokenizer-2` 提到 `tokenizer-3`——它参与 `content_key()` 的指纹，旧缓存因此自动失效（实测键从 `060503553e9e` 变为 `439f485d1fb0`）。`content_tokens()` 的虚词过滤逻辑**未改**。索引端 `BM25Index._tokens_of` 与查询端 `Retriever._weights` 都只调用这一个函数，口径不可能分叉。 |
+| **修复** | 见 Bug #6 的提交 `fix(tokenizer): 中文按二元组切词，英文数字保持完整`（本文件所在提交）。`tokenize()` 改为两段式切分：`[a-z0-9]+` 与 `[\u4e00-\u9fff]+` 分别成段；连续汉字长度 ≥ 2 时切成**重叠二元组**（`净营业额` → `净营/营业/业额`），长度为 1 时原样保留；连续字母数字整体保留（`s04`、`618`、`poke`）；标点、空白、符号不产生词。`TOKENIZER_VERSION` 由 `tokenizer-2` 提到 `tokenizer-3`——它参与 `content_key()` 的指纹，旧缓存因此自动失效（实测键从 `060503553e9e` 变为 `439f485d1fb0`）。`content_tokens()` 的虚词过滤逻辑**未改**。索引端 `BM25Index._tokens_of` 与查询端 `Retriever._weights` 共用同一个 `tokenize()` 函数——这是当前实现的写法，`TOKENIZER_VERSION` 同时进入索引指纹。 |
 | **回归测试** | `starter/tests/test_tokenizer_cjk.py` 29 项，全部用临时小知识库，不碰真实 `knowledge_base/`。修复前 **11 failed / 18 passed**（`reports/red-test-tokenizer.txt`），例如 `assert len(terms) > 1` 得到 `['净营业额怎么算']`、`assert [',退款。'] == ['退款']`、`assert ['hu-8842'] == ['hu', '8842']`、`assert [] == ['，。！？；：']`。修复后 **29 passed**（`reports/green-test-tokenizer.txt`），全仓 **89 passed**（余下 11 项全是 Bug #7 的切块测试）。 |
 
 **独立验收**：`total 12.00 → 20.00`；`retrieval 5/15 → 13/15`；`metrics 6/6`、`health 1/1` 无回退。`/api/health` 的 `index_key` 由 `060503553e9e` 变为 `439f485d1fb0`，证明服务跑的是新代码且索引已按新分词重建；`kb_docs=35`、`kb_chunks=35`（`kb_chunks` 仍是 35，因为 Bug #7 尚未修）。逐题分数见 `reports/after-fix6-report.json`，14 道题拿到真实正分（最高 R11 的 41.22），R05/R08/R09/R10/R11 尾部有零星 `0.0` 补齐项——那是真实命中不足 5 条时的补齐，符合契约 §4。
@@ -235,7 +235,7 @@
    **RED 结果重新录了一遍**（还原原始 `tokenizer.py` 跑一次），不拿旧证据充数。
 2. **统计数字报错过两次。** 先说「8 道零命中 / 7 道有命中」，重数是 **9 / 6**；又说「`gold_all` 5/12 通过」，
    实际是 **3/12**（另外 2 道是 `gold_any`），3+2=5 才与 retrieval 的 5/15 自洽。
-   这两处由本人核实时指出。计数必须由脚本 `sum()` 出来，不能目测表格。
+   这两处由 ChatGPT 在审查该轮诊断报告时指出，本人转达并要求按此修正。计数必须由脚本 `sum()` 出来，不能目测表格。
 3. **只测中间量就下结论。** 曾只用 `vocab_coverage` 判断「年会问题会漏拒」，端到端打 `/api/chat` 才发现
    它仍然被拒——`answerer` 还有一道「最佳句子覆盖率」闸门（实测 0.24 < 阈值），词表覆盖率只是其中一项。
    结论必须来自端到端请求。
@@ -341,7 +341,8 @@
 | ChatGPT | 技术教学、方案审查、诊断报告审查、指出部分错误结论、辅助制定测试方案 |
 | 本人 | 理解任务与契约、学习相关技术知识、做练习题、审批修复方案、确认操作权限、最终验收 |
 
-ChatGPT 侧的对话不落在本仓库，无法在此逐条具名，因此只登记职责、不代记细节。
+ChatGPT 的审查对话不落在本仓库，无法逐字引用原文。下文「由 ChatGPT 审查诊断报告时指出」一节记录的是
+**结论本身与提出方**，措辞按本仓库口径重述，不是逐字摘录；本人负责转达、理解并监督修正落地。
 
 ### WorkBuddy 给过、并在本仓库留痕的错误判断
 
@@ -369,9 +370,10 @@ ChatGPT 侧的对话不落在本仓库，无法在此逐条具名，因此只登
    结论必须由数值比较产生，不能先写文案再找证据。
 8. **（Bug #6 期间）** 两条测试误挂在切块压平上、统计数字报错两次、只测中间量就下结论，详见 Bug #6 节末。
 
-### 由本人在核实时指出并纠正的结论
+### 由 ChatGPT 审查诊断报告时指出、本人转达并监督修正的结论
 
-以下几处是 AI 报错、本人核对后纠正的：
+以下六处是 WorkBuddy 提交的诊断结论有误，由 **ChatGPT 在审查诊断报告时指出**；本人（Aphie）负责
+转达、理解，并监督按此修正。此处只记录结论本身与提出方，不把这些结论写成任何一方的独立发现：
 
 - 零命中题数是 **9 道**（R01/02/04/05/06/09/11/13/15），不是 8 道；有命中 6 道，不是 7 道。
 - `gold_all` 是 **3/12**（R06/R07/R09），不是 5/12；3+2=5 才与 retrieval 的 5/15 自洽。
@@ -398,7 +400,8 @@ AI 生成的代码在提交前都跑过：新增 9（缓存）+ 7（loader）+ 2
 
 ### 能在对话中核实到具体轮次的本人经历
 
-- 逐条核实上文「由本人纠正的结论」六项，其中两处计数错误与「相乘」的说法被否定。
+- 转达 ChatGPT 审查诊断报告时指出的六处结论（两处计数、一处「相乘」、`STOP_CHARS` 的实测行为、
+  412 属示例值、退款金额恒正），并要求按此修正、逐项落地方案。
 - 要求先出方案、再看代码改动；修 Bug #4–#9 的每一处都是审批后才执行。
 - 发现一次删除操作涉及 874 项（临时虚拟环境）时拒绝授权，要求改用独立目录建环境，
   并要求先核实删除目标的路径与文件类型。
