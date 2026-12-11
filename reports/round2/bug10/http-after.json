@@ -1,0 +1,75 @@
+{
+  "physical_count": 5,
+  "zero_rows": 3,
+  "positive_rows": 1,
+  "negative_rows": 1,
+  "http": {
+    "health": {
+      "method": "GET",
+      "url": "http://127.0.0.1:61607/api/health",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "llm_mode": "mock",
+        "kb_docs": 35,
+        "kb_chunks": 186,
+        "valid_sales_rows": 2,
+        "today": "2026-09-01",
+        "data_period": {
+          "start": "2026-08-18",
+          "end": "2026-08-18"
+        },
+        "cleaning_report": {
+          "raw_rows": 5,
+          "removed": {
+            "1_unparseable_date": 0,
+            "2_empty_amount": 0,
+            "3_qty_le_zero": 0,
+            "4_store_not_in_stores": 0,
+            "5_product_not_in_products": 0,
+            "6_duplicate_row": 0,
+            "note_unparseable_amount": 0
+          },
+          "kept_rows": 5,
+          "kept_sales_rows": 1,
+          "kept_refund_rows": 1
+        },
+        "index_key": "c48532729e29",
+        "kb_warnings": [
+          "跳过没有 KB 编号的文件：README.md"
+        ]
+      }
+    },
+    "metrics/summary": {
+      "method": "GET",
+      "url": "http://127.0.0.1:61607/api/metrics/summary?start=2026-08-18&end=2026-08-18",
+      "status": 200,
+      "body": {
+        "start": "2026-08-18",
+        "end": "2026-08-18",
+        "store_id": null,
+        "product_id": null,
+        "net_revenue": 9.0,
+        "refund_amount": 3.0,
+        "orders": 1,
+        "aov": 9.0,
+        "qty": 0
+      }
+    },
+    "metrics/daily": {
+      "method": "GET",
+      "url": "http://127.0.0.1:61607/api/metrics/daily?start=2026-08-18&end=2026-08-18",
+      "status": 200,
+      "body": {
+        "days": [
+          {
+            "date": "2026-08-18",
+            "net_revenue": 9.0,
+            "orders": 1,
+            "aov": 9.0
+          }
+        ]
+      }
+    }
+  }
+}

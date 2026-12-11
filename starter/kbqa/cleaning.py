@@ -147,7 +147,7 @@ def clean_rows(
         kept.append(key + (1 if cents < 0 else 0,))
     report.kept_rows = len(kept)
     report.kept_refund_rows = sum(1 for row in kept if row[-1])
-    report.kept_sales_rows = report.kept_rows - report.kept_refund_rows
+    report.kept_sales_rows = sum(1 for row in kept if row[5] > 0)
     return kept, report
 
 

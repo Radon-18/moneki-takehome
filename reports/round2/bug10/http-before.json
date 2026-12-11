@@ -1,0 +1,175 @@
+{
+  "raw_order_id_amount": [
+    [
+      "test-1",
+      "0.00"
+    ],
+    [
+      "test-2",
+      "¥0.00"
+    ],
+    [
+      "test-3",
+      "0"
+    ],
+    [
+      "test-4",
+      "12.00"
+    ],
+    [
+      "test-5",
+      "-3.00"
+    ]
+  ],
+  "clean_order_id_cents_is_refund": [
+    [
+      "test-1",
+      0,
+      0
+    ],
+    [
+      "test-2",
+      0,
+      0
+    ],
+    [
+      "test-3",
+      0,
+      0
+    ],
+    [
+      "test-4",
+      1200,
+      0
+    ],
+    [
+      "test-5",
+      -300,
+      1
+    ]
+  ],
+  "physical_count": 5,
+  "http": {
+    "health": {
+      "method": "GET",
+      "url": "http://127.0.0.1:58846/api/health",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "llm_mode": "mock",
+        "kb_docs": 35,
+        "kb_chunks": 186,
+        "valid_sales_rows": 5,
+        "today": "2026-09-01",
+        "data_period": {
+          "start": "2026-08-18",
+          "end": "2026-08-18"
+        },
+        "cleaning_report": {
+          "raw_rows": 5,
+          "removed": {
+            "1_unparseable_date": 0,
+            "2_empty_amount": 0,
+            "3_qty_le_zero": 0,
+            "4_store_not_in_stores": 0,
+            "5_product_not_in_products": 0,
+            "6_duplicate_row": 0,
+            "note_unparseable_amount": 0
+          },
+          "kept_rows": 5,
+          "kept_sales_rows": 4,
+          "kept_refund_rows": 1
+        },
+        "index_key": "c48532729e29",
+        "kb_warnings": [
+          "跳过没有 KB 编号的文件：README.md"
+        ]
+      }
+    },
+    "metrics/summary": {
+      "method": "GET",
+      "url": "http://127.0.0.1:58846/api/metrics/summary?start=2026-08-18&end=2026-08-18",
+      "status": 200,
+      "body": {
+        "start": "2026-08-18",
+        "end": "2026-08-18",
+        "store_id": null,
+        "product_id": null,
+        "net_revenue": 9.0,
+        "refund_amount": 3.0,
+        "orders": 1,
+        "aov": 9.0,
+        "qty": 0
+      }
+    },
+    "metrics/daily": {
+      "method": "GET",
+      "url": "http://127.0.0.1:58846/api/metrics/daily?start=2026-08-18&end=2026-08-18",
+      "status": 200,
+      "body": {
+        "days": [
+          {
+            "date": "2026-08-18",
+            "net_revenue": 9.0,
+            "orders": 1,
+            "aov": 9.0
+          }
+        ]
+      }
+    }
+  },
+  "data_tools": {
+    "payment_mix": {
+      "start": "2026-08-18",
+      "end": "2026-08-18",
+      "store_id": null,
+      "total_orders": 1,
+      "total_net_revenue": 9.0,
+      "payments": {
+        "现金": {
+          "orders": 4,
+          "qty": 3,
+          "net_revenue": 9.0,
+          "share_orders": 4.0,
+          "share_revenue": 1.0
+        }
+      }
+    },
+    "top_products": {
+      "start": "2026-08-18",
+      "end": "2026-08-18",
+      "store_id": null,
+      "products": [
+        {
+          "product_id": "P81",
+          "product_name": "测试商品",
+          "product_category": "餐品",
+          "net_revenue": 9.0,
+          "orders": 4,
+          "qty": 3
+        }
+      ]
+    },
+    "first_sale_date": "2026-08-18",
+    "unit_price_check": {
+      "product_id": "P81",
+      "start": "2026-08-18",
+      "end": "2026-08-18",
+      "store_id": null,
+      "observed_unit_prices": {
+        "0.00": 3,
+        "12.00": 1
+      },
+      "by_store": {
+        "S81": {
+          "0.00": 3,
+          "12.00": 1
+        }
+      },
+      "rows": 4,
+      "latest_price": 12.0,
+      "latest_date": "2026-08-18",
+      "table_unit_price": 12.0
+    }
+  }
+}

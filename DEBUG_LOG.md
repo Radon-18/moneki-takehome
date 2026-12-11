@@ -316,6 +316,22 @@
 
 ---
 
+## Bug #10　零金额明细被健康检查计入有效行
+
+**现象与复现。** 企业换库后反馈三种零金额格式被算作有效销售明细。Codex 从第一轮冻结提交 `578d8c1` 新建第二轮副本，用临时 SQLite 原始库构造一店一商品、数量均为 1 的五条不同订单：`0.00`、`¥0.00`、`0`、`12.00`、`-3.00`。启动真实服务后请求 `GET /api/health`，物理保留 5 行，健康检查报有效 5 行，台账报销售 4 行、退款 1 行。零元是可解析金额，KB-001 §3 的空金额剔除条件不适用；按 §4 和 API 契约 §1，有效行包括一条销售和一条退款。
+
+**假设与验证。** 原始金额标准化错误和统计分类错误都能导致计数异常。查询重建的 `sales_clean` 得到 `amount_cents = [0, 0, 0, 1200, -300]`，没有删除或合并五条记录。空金额对照被清洗剔除。公开库历史快照含 18,168 行、零金额 0 行，因此无法区分整表计数与非零行计数。见[修复前 HTTP 与数据明细](reports/round2/bug10/http-before.json)。
+
+**根因与修复。** `DataTools.valid_sales_rows()` 对整张清洗表执行 `COUNT(*)`（`starter/kbqa/tools.py:73`）。`clean_rows()` 用总保留数减退款数推算销售数（`starter/kbqa/cleaning.py:150`），零金额也落入销售。经本人审批，前者按 `amount_cents <> 0` 计数，后者统计金额分大于 0 的明细，保留原来的清洗规则。已有清洗库的有效行计数随查询更新，库内存储的清洗台账在执行重建后更新。
+
+**回归测试。** 在 `starter` 下运行 `python -m pytest tests/test_health_zero_amount.py -q`。测试从临时源 POS 库经过真实清洗和 FastAPI 路由，覆盖混合五行、纯零元、空金额、正常销售加退款。修复前 `2 failed, 2 passed, 1 warning in 1.39s`，混合用例得到 `(5,4,1)`、纯零元得到 `(3,3,0)`。修复后 `4 passed, 1 warning in 0.98s`。对同一份五行源库显式运行 `python -m kbqa.rebuild`，再用回环 HTTP 访问 `health`、`summary`、`daily`。物理 5 行、零元 3 行、有效 2 行、销售 1 行、退款 1 行；净额 9 元、退款额 3 元、有效订单 1 单、客单价 9 元、净销量 0。见 [RED](reports/round2/bug10/pytest-red.txt)、[GREEN](reports/round2/bug10/pytest-green.txt)、[修复后 HTTP](reports/round2/bug10/http-after.json)。
+
+**完整验证。** 仓库根目录运行 `python -m pytest starter/tests eval/tests -q`。首次 `1 failed, 223 passed, 1 warning, 36 subtests passed in 63.79s (0:01:03)`。评测器自测 `test_huge_response_body` 当次得到 Windows 连接重置而非用例预期的响应体大小诊断。冻结版单独运行同项 `1 passed in 0.18s`，第二轮在全新临时目录复跑全量 `224 passed, 1 warning, 36 subtests passed in 64.80s (0:01:04)`，两次之间未改代码或评测规则。使用公开数据重建并启动 Uvicorn，再运行 `python eval/run_eval.py --base-url <本机服务地址> --questions eval/public_questions.jsonl --kb knowledge_base --out <独立报告目录>`，得到 22/22。按题号比对冻结报告，每题得分、是否通过及检查项通过状态均一致。见[首次全量](reports/round2/bug10/pytest-full-first.txt)、[冻结版单项对照](reports/round2/bug10/pytest-frozen-control.txt)、[全量复跑](reports/round2/bug10/pytest-full-retry.txt)、[逐题对比](reports/round2/bug10/public-per-question.json)。pytest 公开日志中的本机工作区路径前缀已替换为 `<workspace>`。
+
+**已知局限。** `payment_mix()` 和 `top_products()` 仍按 `is_refund=0` 分类：同一五行测试库返回分组订单 4、数量 3，现金订单占比 4.0。`unit_price_check()` 计入三个零元单价。`first_sale_date()` 的同类条件可能把更早的零元日期识别为首售日，本用例所有行同日，不能验证日期偏移。扩展工具保持原状。本轮构造、修复、命令执行和测试记录由 Codex 完成，本人审批了实现范围。
+
+---
+
 ## 附：索引缓存不再入库
 
 `git rm --cached starter/.cache/index.json`，`.gitignore` 增加 `/starter/.cache/`。
