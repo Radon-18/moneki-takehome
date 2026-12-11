@@ -1,0 +1,66 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+______________ test_conflicting_header_id_both_documents_loaded _______________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red11/test_conflicting_header_id_bot0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000013D333D1280>
+
+    def test_conflicting_header_id_both_documents_loaded(tmp_path, monkeypatch):
+        """验收 1/2：两篇都进索引，不因头部误写造成的编号冲突而丢掉一篇。"""
+        kb_dir = _isolate(tmp_path, monkeypatch)
+        docs, warnings = load_knowledge_base(kb_dir)
+>       assert {d.doc_id for d in docs} == {A_ID, B_ID}
+E       AssertionError: assert {'KB-942'} == {'KB-941', 'KB-942'}
+E         
+E         Extra items in the right set:
+E         'KB-941'
+E         Use -v to get more diff
+
+tests\test_round2_bug11_acceptance.py:61: AssertionError
+__________ test_metadata_chunk_id_index_key_and_http_use_filename_id __________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red11/test_metadata_chunk_id_index_k0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000013D3329A060>
+
+    def test_metadata_chunk_id_index_key_and_http_use_filename_id(tmp_path, monkeypatch):
+        """验收 3：文档元数据、chunk_id、索引缓存内容、真实 HTTP 响应用文件名编号。"""
+        kb_dir = _isolate(tmp_path, monkeypatch)
+        index = build_index(kb_dir)
+        payload = index.to_json()
+    
+>       assert set(index.docs_meta) == {A_ID, B_ID}
+E       AssertionError: assert {'KB-942'} == {'KB-941', 'KB-942'}
+E         
+E         Extra items in the right set:
+E         'KB-941'
+E         Use -v to get more diff
+
+tests\test_round2_bug11_acceptance.py:81: AssertionError
+________________ test_filename_without_kb_id_but_header_has_id ________________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red11/test_filename_without_kb_id_bu0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000013D33299D00>
+
+    def test_filename_without_kb_id_but_header_has_id(tmp_path, monkeypatch):
+        """验收 4：契约 §0 / §1——没有文件名编号的文件不算文档，头部写了 doc_id 也不算。"""
+        kb_dir = _isolate(tmp_path, monkeypatch)
+        (kb_dir / "说明文件.md").write_text(
+            "---\ndoc_id: %s\ntitle: 没有编号的说明\n---\n# 说明\n这里没有 KB 编号。\n" % B_ID,
+            encoding="utf-8",
+        )
+>       assert load_document(kb_dir / "说明文件.md") is None
+E       AssertionError: assert Document(doc_id='KB-942', title='没有编号的说明', text='# 说明\r\n这里没有 KB 编号。\r', path=WindowsPath('<workspace>/..., status='现行', effective_from=None, superseded_by=None, stores=[], stores_explicit=False, updated_at=None, warnings=[]) is None
+E        +  where Document(doc_id='KB-942', title='没有编号的说明', text='# 说明\r\n这里没有 KB 编号。\r', path=WindowsPath('<workspace>/..., status='现行', effective_from=None, superseded_by=None, stores=[], stores_explicit=False, updated_at=None, warnings=[]) = load_document((WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red11/test_filename_without_kb_id_bu0/kb') / '说明文件.md'))
+
+tests\test_round2_bug11_acceptance.py:105: AssertionError
+============================== warnings summary ===============================
+..\..\..\..\..\scratch\venv312-1208\Lib\site-packages\fastapi\testclient.py:1
+  <workspace>\scratch\venv312-1208\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_round2_bug11_acceptance.py::test_conflicting_header_id_both_documents_loaded
+FAILED tests/test_round2_bug11_acceptance.py::test_metadata_chunk_id_index_key_and_http_use_filename_id
+FAILED tests/test_round2_bug11_acceptance.py::test_filename_without_kb_id_but_header_has_id
+3 failed, 1 warning in 0.92s

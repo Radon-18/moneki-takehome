@@ -1,0 +1,206 @@
+FFFF......                                                               [100%]
+================================== FAILURES ===================================
+________ test_enterprise_historical_scenarios[2026-05-\u9000\u6b3e-v1] ________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red12/test_enterprise_historical_sce0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C0E062C920>
+query = '2026年5月的外卖订单退款政策是怎样规定的', expected = 'KB-012', excluded = ('KB-013',)
+
+    @pytest.mark.parametrize(
+        "query, expected, excluded",
+        [
+            pytest.param("2026年5月的外卖订单退款政策是怎样规定的", "KB-012", ("KB-013",),
+                         id="2026-05-退款-v1"),
+            pytest.param("2026年6月会员储值满500元有什么优惠", "KB-010", ("KB-011",),
+                         id="2026-06-储值-v1"),
+        ],
+    )
+    def test_enterprise_historical_scenarios(tmp_path, monkeypatch, query, expected, excluded):
+        _isolate(tmp_path, monkeypatch, _copy_real_kb(tmp_path))
+        with TestClient(server.app) as client:
+            hits = _hits(client, query)
+>       _assert_ranked(hits, expected, excluded)
+
+tests\test_round2_bug12_acceptance.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+hits = [{'doc_id': 'KB-013', 'chunk_id': 'KB-013#2', 'score': 27.8222, 'text': '退款政策 v2 > 退款政策 v2 > 一、受理窗口\n一、受理窗口\n1. 堂食订单须当...：2026 年 7 月 1 日至 7 月 31 日，小程序评价、第三方外卖平台评价、会员群留言、门店意见卡四个来源合并去重，共 87 条有效反馈。\n本汇总只做分类和摘录，不做经营数字的统计，涉及营业额、订单量的问题一律查系统报表。'}]
+expected = 'KB-012', excluded = ('KB-013',)
+
+    def _assert_ranked(hits, expected, excluded=()):
+        """检查正确版本的排名、匹配分数、降序，以及错误版本被过滤。"""
+        assert hits, "检索结果不应为空"
+>       assert hits[0]["doc_id"] == expected, "正确版本应排第一"
+E       AssertionError: 正确版本应排第一
+E       assert 'KB-013' == 'KB-012'
+E         
+E         - KB-012
+E         ?      ^
+E         + KB-013
+E         ?      ^
+
+tests\test_round2_bug12_acceptance.py:58: AssertionError
+________ test_enterprise_historical_scenarios[2026-06-\u50a8\u503c-v1] ________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red12/test_enterprise_historical_sce1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C0E22D13A0>
+query = '2026年6月会员储值满500元有什么优惠', expected = 'KB-010', excluded = ('KB-011',)
+
+    @pytest.mark.parametrize(
+        "query, expected, excluded",
+        [
+            pytest.param("2026年5月的外卖订单退款政策是怎样规定的", "KB-012", ("KB-013",),
+                         id="2026-05-退款-v1"),
+            pytest.param("2026年6月会员储值满500元有什么优惠", "KB-010", ("KB-011",),
+                         id="2026-06-储值-v1"),
+        ],
+    )
+    def test_enterprise_historical_scenarios(tmp_path, monkeypatch, query, expected, excluded):
+        _isolate(tmp_path, monkeypatch, _copy_real_kb(tmp_path))
+        with TestClient(server.app) as client:
+            hits = _hits(client, query)
+>       _assert_ranked(hits, expected, excluded)
+
+tests\test_round2_bug12_acceptance.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+hits = [{'doc_id': 'KB-011', 'chunk_id': 'KB-011#3', 'score': 28.9888, 'text': '会员储值政策 v2 > 会员储值政策 v2 > 二、储值与赠送\n二、储值与赠送\n1. ...银台和门口各贴一张告知，排队的顾客提前口头告知，附近有取现网点的位置也一并告知。\n物业于 **2026-08-04 07:30** 完成割接回退并恢复专线，开店前 IT 部远程测试，刷卡、扫码、会员储值全部正常，当日恢复正常收款。'}]
+expected = 'KB-010', excluded = ('KB-011',)
+
+    def _assert_ranked(hits, expected, excluded=()):
+        """检查正确版本的排名、匹配分数、降序，以及错误版本被过滤。"""
+        assert hits, "检索结果不应为空"
+>       assert hits[0]["doc_id"] == expected, "正确版本应排第一"
+E       AssertionError: 正确版本应排第一
+E       assert 'KB-011' == 'KB-010'
+E         
+E         - KB-010
+E         ?      ^
+E         + KB-011
+E         ?      ^
+
+tests\test_round2_bug12_acceptance.py:58: AssertionError
+_____________ test_enterprise_third_version_keeps_kb013_for_july ______________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red12/test_enterprise_third_version_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C0E22A77A0>
+
+    def test_enterprise_third_version_keeps_kb013_for_july(tmp_path, monkeypatch):
+        """企业场景 3：临时库新增退款政策第三版、KB-013 标已废止，7 月仍应含 KB-013。"""
+        kb = _copy_real_kb(tmp_path)
+        p13 = kb / "policies" / "KB-013_退款政策_v2.md"
+        text = p13.read_text(encoding="utf-8")
+        text = text.replace("status: 现行", "status: 已废止", 1)
+        text = text.replace("effective_from: 2026-06-15",
+                            "effective_from: 2026-06-15\nsuperseded_by: KB-070", 1)
+        p13.write_text(text, encoding="utf-8")
+        # KB-070 是当前知识库里没有被占用的编号；第三版自 2026-08-01 起生效。
+        (kb / "policies" / "KB-070_退款政策_v3.md").write_text(
+            "---\ndoc_id: KB-070\ntitle: 退款政策 v3\ntype: 政策\nstatus: 现行\n"
+            "effective_from: 2026-08-01\nupdated_at: 2026-08-01\n---\n"
+            "# 退款政策 v3\n自本版起外卖退款需上传凭证照片，审批改由区域运营复核。\n",
+            encoding="utf-8",
+        )
+        _isolate(tmp_path, monkeypatch, kb)
+        with TestClient(server.app) as client:
+            july = _hits(client, "今年7月的退款政策是怎样规定的")
+            august = _hits(client, "今年8月的退款政策是怎样规定的")
+            svc = server.service()
+            july_spec = parse_time("今年7月的退款政策是怎样规定的", TODAY)
+            august_spec = parse_time("今年8月的退款政策是怎样规定的", TODAY)
+            july_diag = svc.retriever.search(
+                "今年7月的退款政策是怎样规定的", top_k=5,
+                as_of=july_spec.as_of or TODAY, historical=False,
+            )
+            august_diag = svc.retriever.search(
+                "今年8月的退款政策是怎样规定的", top_k=5,
+                as_of=august_spec.as_of or TODAY, historical=False,
+            )
+>       _assert_ranked(july, "KB-013", ("KB-070", "KB-012"))
+
+tests\test_round2_bug12_acceptance.py:118: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+hits = [{'doc_id': 'KB-070', 'chunk_id': 'KB-070#1', 'score': 18.8786, 'text': '退款政策 v3 > 退款政策 v3\n退款政策 v3\n自本版起外卖退款需上传凭证照片，审...发手工统计的版本，更不要拿门店现场清点的数字去对外。\n店长普遍反映停售那一周替代品的接受度比预想好，但客诉集中在“为什么不提前说”。市场部认领：下次再出现同类停售，提前一天在会员群和外卖平台门店公告里同步说明，话术由市场部统一给。'}]
+expected = 'KB-013', excluded = ('KB-070', 'KB-012')
+
+    def _assert_ranked(hits, expected, excluded=()):
+        """检查正确版本的排名、匹配分数、降序，以及错误版本被过滤。"""
+        assert hits, "检索结果不应为空"
+>       assert hits[0]["doc_id"] == expected, "正确版本应排第一"
+E       AssertionError: 正确版本应排第一
+E       assert 'KB-070' == 'KB-013'
+E         
+E         - KB-013
+E         + KB-070
+
+tests\test_round2_bug12_acceptance.py:58: AssertionError
+_____________ test_tri_version_time_boundaries[day-before-switch] _____________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-acceptance/tmp-red12/test_tri_version_time_boundari0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C0E22AB050>
+query = '2026年6月15日的冷链设备保养规程有哪些要求', expected = 'KB-951'
+excluded = ('KB-952', 'KB-953'), id_note = '版本切换前一天'
+
+    @pytest.mark.parametrize(
+        "query, expected, excluded, id_note",
+        [
+            pytest.param("2026年6月15日的冷链设备保养规程有哪些要求", "KB-951",
+                         ("KB-952", "KB-953"), "版本切换前一天", id="day-before-switch"),
+            pytest.param("2026年6月16日的冷链设备保养规程有哪些要求", "KB-952",
+                         ("KB-951", "KB-953"), "版本切换当天", id="switch-day"),
+            pytest.param("现在冷链设备保养规程怎么执行", "KB-952",
+                         ("KB-951", "KB-953"), "当前政策", id="current-policy"),
+            pytest.param("冷链设备保养规程有哪些要求", "KB-952",
+                         ("KB-951", "KB-953"), "无明确时间", id="no-explicit-time"),
+            pytest.param("2026年12月的冷链设备保养规程有哪些要求", "KB-952",
+                         ("KB-951", "KB-953"), "未来尚未生效的政策（12月）", id="future-dec"),
+            pytest.param("2027年2月的冷链设备保养规程有哪些要求", "KB-952",
+                         ("KB-951", "KB-953"), "未来尚未生效的政策（次年2月）", id="future-feb"),
+            pytest.param("2026年6月的冷链设备保养规程有哪些要求", "KB-952",
+                         ("KB-951", "KB-953"), "月中换版的月份查询", id="mid-month-switch-month"),
+        ],
+    )
+    def test_tri_version_time_boundaries(tmp_path, monkeypatch, query, expected, excluded, id_note):
+        """真实检索链路：正确版本排名/分数、降序、错误版本过滤。"""
+        _isolate(tmp_path, monkeypatch, _write_tri_version_kb(tmp_path / "kb"))
+        with TestClient(server.app) as client:
+            hits = _hits(client, query)
+            svc = server.service()
+            spec = parse_time(query, TODAY)
+            diagnostic = svc.retriever.search(
+                query, top_k=5, as_of=spec.as_of or TODAY, historical=False
+            )
+>       _assert_ranked(hits, expected, excluded)
+
+tests\test_round2_bug12_acceptance.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+hits = [{'doc_id': 'KB-952', 'chunk_id': 'KB-952#1', 'score': 2.0814, 'text': '冷链设备保养规程 v2 > 冷链设备保养规程 v2\n冷链设备保养规程 v2\n冷库压缩机每半月巡检一次，月度记录改为系统录入，除霜每三日一次。'}]
+expected = 'KB-951', excluded = ('KB-952', 'KB-953')
+
+    def _assert_ranked(hits, expected, excluded=()):
+        """检查正确版本的排名、匹配分数、降序，以及错误版本被过滤。"""
+        assert hits, "检索结果不应为空"
+>       assert hits[0]["doc_id"] == expected, "正确版本应排第一"
+E       AssertionError: 正确版本应排第一
+E       assert 'KB-952' == 'KB-951'
+E         
+E         - KB-951
+E         ?      ^
+E         + KB-952
+E         ?      ^
+
+tests\test_round2_bug12_acceptance.py:58: AssertionError
+============================== warnings summary ===============================
+..\..\..\..\..\scratch\venv312-1208\Lib\site-packages\fastapi\testclient.py:1
+  <workspace>\scratch\venv312-1208\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_round2_bug12_acceptance.py::test_enterprise_historical_scenarios[2026-05-\u9000\u6b3e-v1]
+FAILED tests/test_round2_bug12_acceptance.py::test_enterprise_historical_scenarios[2026-06-\u50a8\u503c-v1]
+FAILED tests/test_round2_bug12_acceptance.py::test_enterprise_third_version_keeps_kb013_for_july
+FAILED tests/test_round2_bug12_acceptance.py::test_tri_version_time_boundaries[day-before-switch]
+4 failed, 6 passed, 1 warning in 3.39s
