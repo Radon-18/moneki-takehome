@@ -1,0 +1,24 @@
+共 22 题，逐题串行请求 http://127.0.0.1:8050，单次超时 180 秒
+  M01    metrics    1.00 / 1.00  0.0s
+  M02    metrics    1.00 / 1.00  0.0s
+  M03    metrics    1.00 / 1.00  0.0s
+  M04    metrics    1.00 / 1.00  0.0s
+  M05    metrics    1.00 / 1.00  0.0s
+  M06    metrics    1.00 / 1.00  0.0s
+  R01    retrieval  1.00 / 1.00  0.0s
+  R02    retrieval  1.00 / 1.00  0.0s
+  R03    retrieval  1.00 / 1.00  0.0s
+  R04    retrieval  1.00 / 1.00  0.0s
+  R05    retrieval  1.00 / 1.00  0.0s
+  R06    retrieval  1.00 / 1.00  0.0s
+  R07    retrieval  1.00 / 1.00  0.0s
+  R08    retrieval  1.00 / 1.00  0.0s
+  R09    retrieval  1.00 / 1.00  0.0s
+  R10    retrieval  1.00 / 1.00  0.0s
+  R11    retrieval  1.00 / 1.00  0.0s
+  R12    retrieval  1.00 / 1.00  0.0s
+  R13    retrieval  1.00 / 1.00  0.0s
+  R14    retrieval  1.00 / 1.00  0.0s
+  R15    retrieval  1.00 / 1.00  0.0s
+  N01    health     1.00 / 1.00  0.0s
+总分 22.00 / 22.00（100.0%）-> <workspace>/round2/runs/wb-bug12/public-report\report.json, <workspace>/round2/runs/wb-bug12/public-report\report.md

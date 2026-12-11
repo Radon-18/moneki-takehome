@@ -350,6 +350,24 @@
 
 ---
 
+## Bug #12　历史政策检索没有按查询时间选版本
+
+**现象与复现。** 临时知识库放两版同一制度：`KB-931_差旅报销制度v2.md`（`status: 已废止`、`effective_from: 2025-09-01`、`superseded_by: KB-932`）和 `KB-932_差旅报销制度v3.md`（`status: 现行`、`effective_from: 2026-05-01`）。问「2025年10月的差旅住宿标准是多少」：`/api/chat` 正确引用 `KB-931`，而 `POST /api/retrieve` 只返回 `KB-932`（当时还没生效的版本）。契约 §4 明确 `/api/retrieve` 用于单独评测检索质量，因此这条会直接丢分。见[复现与修复后响应](reports/round2/bug12/repro-after.txt)。
+
+**假设与验证。** 先排除「规划器没解析出时间」：`parse_time("2025年10月的差旅住宿标准是多少", date(2026,9,1))` 得到 `as_of=2025-10-31`、`windows=[('2025-10-01','2025-10-31')]`，时间解析正常，`/api/chat` 也确实拿到了历史版。再看链路：`planner.py:111` 把 `as_of` 写入 `plan`，`answerer.py:180-188` 把 `as_of` 与 `historical` 传给 `retriever.search`；但 `service.retrieve()`（`service.py:89`）只调用 `self.retriever.search(query or "", top_k=wanted)`，**不传 `as_of`**，于是 `retriever.search` 按 `self.today`（2026-09-01）过滤，`_eligible()` 用 `_effective_to` 把 `KB-931` 以「该版本自 2026-05-01 起已被 KB-932 取代」排除。
+
+**根因与修复。** `/api/retrieve` 没有规划器，但「按查询时间选当时生效的版本」同样适用，且 `parse_time` 与 `as_of` 机制已经存在，不需要新增一套时间解析。改 `service.retrieve()`：用 `parse_time(query, self.settings.today)` 得到 `as_of = spec.as_of or today`；`historical` 沿用 `planner._fill_measure` 的口径 `wants_historical(query) and not dated`（`dated` 为「有窗口且 as_of 早于今天」），给了具体日期时按 `effective_from` 选版本，不整体解除已废止过滤；然后 `search(..., as_of=as_of, historical=historical)`。给日期的历史问题里，`KB-932` 会被「该版本自 2026-05-01 起才生效，晚于问题所指的 2025-10-31」排除，`KB-931` 成为唯一候选。
+
+**回归测试。** 新增 `starter/tests/test_historical_policy_retrieve.py` 三项：① 2025 年 10 月的问题返回 `KB-931`、不含 `KB-932`；② 「现在」的问题返回 `KB-932`、不含 `KB-931`（防止一味放宽过滤）；③ `/api/retrieve` 首位 doc_id 与 `/api/chat` 的引用一致。修复前 `2 failed, 1 passed, 1 warning in 1.07s`（一致性用例实测 `assert {'KB-932'} == {'KB-931'}`），修复后 `3 passed, 1 warning in 0.98s`。见 [RED](reports/round2/bug12/pytest-red.txt)、[GREEN](reports/round2/bug12/pytest-green.txt)。修复后真实 HTTP 复现：`/api/retrieve` 返回 `KB-931#1`（2.9794），与 `/api/chat` 一致。
+
+**完整验证。** 官方评测 `python eval/run_eval.py --base-url <本机服务> --questions eval/public_questions.jsonl --kb knowledge_base --out <独立目录>` 得 **22.00 / 22.00**，与 Bug #10 冻结报告逐题比对：22 道题的 `points`、`earned`、`passed` 及全部 `checks` **零差异**。见[评测输出](reports/round2/bug12/public-eval.txt)、[逐题对比](reports/round2/bug12/public-per-question.json)。
+
+**评测器自测的环境抖动（如实记录）。** 全量 `python -m pytest starter/tests eval/tests -q` 每次都是 `229 passed` + 1 个失败，但失败的用例在六次运行里换了三个：`test_huge_response_body`、`test_invalid_utf8`、`test_ten_thousand_nested_arrays`，都在 `eval/tests/test_run_eval.py::TestAdversarialResponses`。失败原因均为 `[WinError 10054] 远程主机强迫关闭了一个现有的连接`，而用例期望的是诸如响应体大小（「MB」）的诊断文案。这三个用例**单独运行均为 `1 passed`**；该文件只依赖标准库与本进程内的 `Stub` 假服务，不经过 `kbqa` 包，也不经过本轮改动的代码。在冻结提交 `2fc4514` 的独立 worktree 上运行同一文件得 `89 passed, 14 subtests passed`。Codex 在 Bug #10 阶段已记录过同类现象（首次全量偶发 `test_huge_response_body`、单项对照通过、复跑全量全绿）。结论：这是 Windows 上 hostile-server 自测的连接重置抖动，**不是本轮代码回归**；本轮新增的 3 项与其余 229 项均通过，公开评测满分且逐题零差异。见[全量四次](reports/round2/bug12/pytest-full.txt)、[复跑 1](reports/round2/bug12/pytest-full-retry.txt)、[复跑 2](reports/round2/bug12/pytest-full-retry2.txt)、[复跑 3](reports/round2/bug12/pytest-full-retry3.txt)、[三个单项对照](reports/round2/bug12/pytest-single-control.txt)、[冻结版对照](reports/round2/bug12/pytest-frozen-control.txt)。
+
+**已知局限。** `/api/retrieve` 现在每次请求都会做一次 `parse_time`，对没有时间表达式的查询返回 `today`，与修复前的过滤口径一致。`as_of` 取时间窗口的最后一天（「2025年10月」→ 2025-10-31），若某版本恰在当月中间生效，按月末判定时点会把它算作有效，这是沿用 `timeparse._as_of` 与 `planner` 的既有口径，本轮未改。本条由 WorkBuddy 在 Codex 中断后接管完成（复现、修复、测试、记录），未改动 `data/`、`eval/`、`knowledge_base/`。
+
+---
+
 ## 附：索引缓存不再入库
 
 `git rm --cached starter/.cache/index.json`，`.gitignore` 增加 `/starter/.cache/`。

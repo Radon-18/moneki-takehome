@@ -1,0 +1,18 @@
+.......................................................... [ 65%]
+.......................F.......                                          [100%]
+================================== FAILURES ===================================
+__________ TestAdversarialResponses.test_ten_thousand_nested_arrays ___________
+
+self = <test_run_eval.TestAdversarialResponses testMethod=test_ten_thousand_nested_arrays>
+
+    def test_ten_thousand_nested_arrays(self):
+>       self.assert_failed_with(self.run_raw("deep_json"), "嵌套")
+
+eval\tests\test_run_eval.py:1302: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+eval\tests\test_run_eval.py:1297: in assert_failed_with
+    self.assertTrue(any(needle in r for r in reasons),
+E   AssertionError: False is not true : 没有一条原因提到 '嵌套'：['请求失败：[WinError 10053] 你的主机中的软件中止了一个已建立的连接。']
+=========================== short test summary info ===========================
+FAILED eval/tests/test_run_eval.py::TestAdversarialResponses::test_ten_thousand_nested_arrays
+1 failed, 88 passed, 14 subtests passed in 64.30s (0:01:04)

@@ -1,0 +1,68 @@
+F.F                                                                      [100%]
+================================== FAILURES ===================================
+______ test_retrieve_selects_version_effective_at_query_time[historical] ______
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-bug12/tmp-red/test_retrieve_selects_version_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000020DB09A4590>
+query = '2025年10月的差旅住宿标准是多少', expected = 'KB-931', excluded = 'KB-932'
+
+    @pytest.mark.parametrize(
+        "query, expected, excluded",
+        [
+            pytest.param("2025年10月的差旅住宿标准是多少", "KB-931", "KB-932", id="historical"),
+            pytest.param("现在差旅住宿标准是多少", "KB-932", "KB-931", id="current"),
+        ],
+    )
+    def test_retrieve_selects_version_effective_at_query_time(
+        tmp_path, monkeypatch, query, expected, excluded
+    ):
+        _isolate(tmp_path, monkeypatch)
+        with TestClient(server.app) as client:
+            response = client.post("/api/retrieve", json={"query": query, "top_k": 5})
+        assert response.status_code == 200
+        hits = response.json()["results"]
+        assert hits
+>       assert hits[0]["doc_id"] == expected
+E       AssertionError: assert 'KB-932' == 'KB-931'
+E         
+E         - KB-931
+E         ?      ^
+E         + KB-932
+E         ?      ^
+
+tests\test_historical_policy_retrieve.py:68: AssertionError
+______________ test_retrieve_and_chat_agree_on_historical_policy ______________
+
+tmp_path = WindowsPath('<workspace>/round2/runs/wb-bug12/tmp-red/test_retrieve_and_chat_agree_o0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000020DB09A7920>
+
+    def test_retrieve_and_chat_agree_on_historical_policy(tmp_path, monkeypatch):
+        _isolate(tmp_path, monkeypatch)
+        query = "2025年10月的差旅住宿标准是多少"
+        with TestClient(server.app) as client:
+            retrieve = client.post("/api/retrieve", json={"query": query, "top_k": 5})
+            chat = client.post("/api/chat", json={"question": query})
+        assert retrieve.status_code == chat.status_code == 200
+        cited = {item["doc_id"] for item in chat.json()["citations"]}
+        top = {hit["doc_id"] for hit in retrieve.json()["results"][:1]}
+        assert cited
+>       assert top == cited
+E       AssertionError: assert {'KB-932'} == {'KB-931'}
+E         
+E         Extra items in the left set:
+E         'KB-932'
+E         Extra items in the right set:
+E         'KB-931'
+E         Use -v to get more diff
+
+tests\test_historical_policy_retrieve.py:82: AssertionError
+============================== warnings summary ===============================
+..\..\..\scratch\venv312-1208\Lib\site-packages\fastapi\testclient.py:1
+  <workspace>\scratch\venv312-1208\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_historical_policy_retrieve.py::test_retrieve_selects_version_effective_at_query_time[historical]
+FAILED tests/test_historical_policy_retrieve.py::test_retrieve_and_chat_agree_on_historical_policy
+2 failed, 1 passed, 1 warning in 1.07s

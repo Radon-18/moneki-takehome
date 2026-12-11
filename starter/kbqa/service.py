@@ -11,7 +11,7 @@ from .schemas import Answer
 from .cleaning import build_clean_db
 from .docfacts import DocFacts
 from .config import Settings, load_settings
-from .entities import Catalog
+from .entities import Catalog, wants_historical
 from .index import load_index
 from .live import LiveEngine
 from .llm import LLMClient, LLMError
@@ -21,6 +21,7 @@ from .sessions import SessionStore
 from .toolspec import TOOL_NAMES, TOOLS
 from .tools import DataTools
 from .trace import Trace, TraceStore
+from .timeparse import parse_time
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _INT_PARAMS = {"top_k", "limit"}
@@ -92,7 +93,17 @@ class Service:
         `top_k` 大于索引里的片段总数时按总数封顶——这正是契约允许少给的那种情况。
         """
         wanted = max(1, min(int(top_k or 5), len(self.index.chunks) or 1))
-        result = self.retriever.search(query or "", top_k=wanted)
+        query = query or ""
+        today = self.settings.today
+        #: /api/retrieve 没有规划器，但「按查询时间选当时生效的版本」同样适用：
+        #: 沿用 planner._fill_measure 的口径，用 parse_time 得到 as_of 再交给检索层。
+        spec = parse_time(query, today)
+        as_of = spec.as_of or today
+        dated = bool(spec.windows) and spec.as_of is not None and spec.as_of < today
+        historical = wants_historical(query) and not dated
+        result = self.retriever.search(
+            query, top_k=wanted, as_of=as_of, historical=historical
+        )
         return {"results": [hit.as_result() for hit in result.hits]}
 
     # -- 工具执行（live 模式下由模型驱动） ---------------------------------------
