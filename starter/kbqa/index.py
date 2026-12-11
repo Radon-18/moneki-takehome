@@ -12,7 +12,7 @@ from typing import Optional
 
 from .aliases import AliasTable, build_alias_table
 from .chunker import CHUNKER_VERSION, Chunk, chunk_documents
-from .loader import Document, load_knowledge_base
+from .loader import LOADER_VERSION, Document, load_knowledge_base
 from .tokenizer import TOKENIZER_VERSION, tokenize
 
 INDEX_VERSION = "bm25-4"
@@ -45,7 +45,9 @@ def content_key(kb_dir: Path) -> str:
     永远成立——多算几个文件只是慢一点点，漏算会让缓存继续骗人。
     """
     digest = hashlib.sha256()
-    digest.update(("%s|%s|%s\n" % (INDEX_VERSION, CHUNKER_VERSION, TOKENIZER_VERSION)).encode())
+    digest.update(
+        ("%s|%s|%s|%s\n" % (INDEX_VERSION, CHUNKER_VERSION, TOKENIZER_VERSION, LOADER_VERSION)).encode()
+    )
     for path in _content_files(kb_dir):
         digest.update(path.relative_to(kb_dir).as_posix().encode("utf-8"))
         digest.update(b"\x00")

@@ -17,6 +17,10 @@ SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ".html"}
 
 #: 文件名开头的编号就是 doc_id，与文件格式无关（契约 §0）。
 _DOC_ID = re.compile(r"^(KB-\d+)")
+
+#: 加载规则的算法版本。改了 doc_id 的取值口径就抬版本，
+#: 它会进入 content_key()，让按旧规则写出的索引缓存自动失效。
+LOADER_VERSION = "docid-filename-1"
 _FRONT_MATTER = re.compile(r"^---\s*\n(.*?)\n---\s*\n?", re.S)
 _STORE_CODE = re.compile(r"\bS\d{2}\b")
 
@@ -240,7 +244,10 @@ def load_document(path: Path) -> Optional[Document]:
         meta = {"title": html_title.split("-")[0].strip() or html_title}
 
     match = _DOC_ID.match(path.name)
-    doc_id = str(meta.get("doc_id") or (match.group(1) if match else "")).strip()
+    #: 契约 §0：doc_id 一律取文件名开头的编号，与文件格式无关。
+    #: front-matter 里若写了别的 doc_id，不覆盖文件名编号，否则换库后
+    #: 答案引用的编号会与文件名对不上，且旧缓存会一直沿用错的编号。
+    doc_id = match.group(1) if match else ""
     if not doc_id:
         return None
 

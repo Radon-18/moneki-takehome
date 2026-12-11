@@ -332,6 +332,24 @@
 
 ---
 
+## Bug #11　文件名编号被文档头 `doc_id` 覆盖，且旧缓存不会失效
+
+**现象与复现。** 契约 §0 规定「`doc_id` 指知识库文件名开头的编号，例如 `KB-013`，与文件格式无关」。在临时知识库里放一篇 `KB-901_差旅报销制度.md`，其 front-matter 写 `doc_id: KB-999`，正文含「差旅住宿标准」。调用 `load_knowledge_base()` 得到 `doc_id=KB-999`，`warnings` 为空；`POST /api/retrieve` 查「差旅住宿标准」返回的编号是 `KB-999`、`KB-902`，没有 `KB-901`。文件名与返回的 doc_id 对不上，且静默无告警。
+
+**假设与验证。** 两种可能：一是 front-matter 解析出错，二是取值优先级写反。读 `loader.py:242-245` 确认是后者——`doc_id = str(meta.get("doc_id") or (match.group(1) if match else "")).strip()`，文档头声明优先、文件名只作兜底。真实知识库里有 32 篇带 front-matter 的文件，当前公开库的声明值恰好都与文件名一致，因此第一轮评测没有暴露这一条；换库后编号不一致就会出现。
+
+**根因与修复。** 企业第二轮要求文件名编号优先于文档头编号。改 `loader.py`：文件名匹配成功时一律用 `match.group(1)`，front-matter 的 `doc_id` 不再参与取值；匹配不到仍按「跳过没有 KB 编号的文件」处理。同时新增 `LOADER_VERSION = "docid-filename-1"`，在 `index.py` 的 `content_key()` 里与 `INDEX_VERSION`、`CHUNKER_VERSION`、`TOKENIZER_VERSION` 一起进入摘要。这一步是缓存自动失效的关键：原 `content_key()` 只含算法版本和知识库文件内容指纹，**改 loader 代码而知识库文件不变时键不会变**，服务启动会继续读旧缓存里按旧规则算出的 `KB-999`。
+
+**回归测试。** 新增 `starter/tests/test_doc_id_from_filename.py` 三项：① 冲突文件经真实 FastAPI 路由检索后返回 `KB-901`、不返回 `KB-999`；② `LOADER_VERSION` 变化时 `content_key()` 变化；③ 预置一份由旧规则写出的过期缓存，服务必须忽略它并重建。修复前 `3 failed, 1 warning in 0.94s`（其中一项实测 `assert 'KB-901' in {'KB-902', 'KB-999'}`），修复后 `3 passed, 1 warning in 0.86s`。见 [RED](reports/round2/bug11/pytest-red.txt)、[GREEN](reports/round2/bug11/pytest-green.txt)。
+
+**缓存自动失效实测。** Codex 留下的 `starter/.cache/index.json` 键为 `c48532729e293140…`、`version=bm25-4`、35 篇 / 186 片段。不改任何知识库文件，直接走服务启动路径 `load_index(kb_dir, path)`（`rebuild=False`）：缓存键变为 `6839dd4c26c28274…`，等于新的 `content_key()`，索引重建后仍是 35 篇 / 186 片段。即**旧缓存自动失效，无需手动删除**。见 [缓存失效记录](reports/round2/bug11/cache-invalidation.txt)。
+
+**完整验证。** 仓库根目录 `python -m pytest starter/tests eval/tests -q` 得 `227 passed, 1 warning, 36 subtests passed in 70.50s`（Bug #10 结束时为 224 项，本轮新增 3 项，无回归）。见[全量输出](reports/round2/bug11/pytest-full.txt)。pytest 公开日志中的本机工作区路径前缀已替换为 `<workspace>`。
+
+**已知局限。** front-matter 里与文件名冲突的 `doc_id` 现在被直接忽略，不产生告警；若企业需要「发现冲突就报出来」，需另加告警。带 `LOADER_VERSION` 后所有旧缓存都会失效一次，属预期行为。本条由 WorkBuddy 在 Codex 中断后接管完成（复现、修复、测试、记录），未改动 `data/`、`eval/`、`knowledge_base/`。
+
+---
+
 ## 附：索引缓存不再入库
 
 `git rm --cached starter/.cache/index.json`，`.gitignore` 增加 `/starter/.cache/`。
